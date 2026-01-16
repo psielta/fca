@@ -1,0 +1,5 @@
+using TodoApp.Domain.Entities;
+
+namespace TodoApp.Domain.Events;
+
+public record TodoItemCompletedEvent(TodoItem Item);

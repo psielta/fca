@@ -1,0 +1,32 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using TodoApp.Application.Common.Exceptions;
+using TodoApp.Application.Common.Interfaces;
+using TodoApp.Domain.Entities;
+
+namespace TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
+
+public class CreateTodoItemCommandHandler(
+    IApplicationDbContext context,
+    ICurrentUserService currentUser)
+    : IRequestHandler<CreateTodoItemCommand, Guid>
+{
+    public async Task<Guid> Handle(CreateTodoItemCommand request, CancellationToken ct)
+    {
+        var todoList = await context.TodoLists
+            .FirstOrDefaultAsync(x => x.Id == request.TodoListId && x.UserId == currentUser.UserId, ct)
+            ?? throw new NotFoundException(nameof(TodoList), request.TodoListId);
+
+        var item = TodoItem.Create(
+            request.Title,
+            request.Description,
+            request.DueDate,
+            request.Priority,
+            todoList.Id);
+
+        context.TodoItems.Add(item);
+        await context.SaveChangesAsync(ct);
+
+        return item.Id;
+    }
+}

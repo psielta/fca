@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/node_modules/
+**/*.user
+**/*.log
+.git/
+.gitignore
+README.md
+docker-compose*.yml
