@@ -40,13 +40,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowAll", policy =>
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader());
-});
+// Security (CORS + Security Headers)
+builder.Services.AddSecurityConfiguration(builder.Configuration);
 
 var app = builder.Build();
 
@@ -81,7 +76,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseSerilogRequestLoggingWithCorrelation();
-app.UseCors("AllowAll");
+app.UseSecurityConfiguration(app.Environment);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
