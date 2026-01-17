@@ -10,6 +10,10 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 - [Configuração e Execução](#configuração-e-execução)
 - [Observabilidade](#observabilidade)
 - [Autenticação](#autenticação)
+- [Segurança](#segurança)
+- [Versionamento da API](#versionamento-da-api)
+- [Tratamento de Erros](#tratamento-de-erros)
+- [Resiliência](#resiliência)
 - [Endpoints da API](#endpoints-da-api)
 - [Banco de Dados](#banco-de-dados)
 - [Testes](#testes)
@@ -31,6 +35,8 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 | ASP.NET Core Identity | 10.0 | Gerenciamento de usuários |
 | JWT Bearer | - | Autenticação via tokens |
 | Swashbuckle | 7.x | Documentação OpenAPI/Swagger |
+| Asp.Versioning | 8.1 | Versionamento de API via URL |
+| Microsoft.Extensions.Http.Resilience | 10.x | Padrões de resiliência HTTP |
 | xUnit | 2.9 | Framework de testes |
 | FluentAssertions | 8.x | Assertions fluentes para testes |
 | Testcontainers | 4.x | Containers para testes de integração |
@@ -189,12 +195,24 @@ TodoApp/
 │   │   └── DependencyInjection.cs
 │   │
 │   └── TodoApp.WebApi/                    # Camada de Apresentação
+│       ├── Configuration/
+│       │   ├── CorsSettings.cs            # Configurações de CORS
+│       │   ├── SecurityHeadersSettings.cs # Configurações de headers de segurança
+│       │   └── ConfigureSwaggerOptions.cs # Configuração do Swagger com versionamento
 │       ├── Controllers/
 │       │   ├── AuthController.cs          # Login/Register
 │       │   ├── TodoListsController.cs     # CRUD de listas
 │       │   └── TodoItemsController.cs     # CRUD de tarefas
+│       ├── Extensions/
+│       │   ├── ApiVersioningExtensions.cs # Configuração de versionamento de API
+│       │   ├── RateLimitingExtensions.cs  # Configuração de rate limiting
+│       │   ├── SecurityExtensions.cs      # CORS e headers de segurança
+│       │   └── HttpResilienceExtensions.cs # Políticas de resiliência HTTP
 │       ├── Filters/
 │       │   └── ApiExceptionFilterAttribute.cs
+│       ├── Middleware/
+│       │   ├── GlobalExceptionMiddleware.cs    # Tratamento global de exceções (RFC 7807)
+│       │   └── SecurityHeadersMiddleware.cs    # Injeção de headers de segurança
 │       ├── appsettings.json
 │       ├── appsettings.Development.json
 │       ├── Dockerfile
@@ -324,7 +342,7 @@ Todas as requisições são rastreadas através de um Correlation ID único:
 
 ```bash
 # Testar com Correlation ID específico
-curl -H "X-Correlation-Id: meu-teste-123" http://localhost:5000/api/todolists
+curl -H "X-Correlation-Id: meu-teste-123" http://localhost:5000/api/v1/todolists
 
 # O mesmo ID aparecerá:
 # - Nos logs do Seq
@@ -339,10 +357,43 @@ Os logs são enviados para o Seq em formato JSON estruturado com:
 - `RequestMethod` - Método HTTP
 - `RequestPath` - Caminho da requisição
 - `StatusCode` - Código de resposta
-- `Elapsed` - Tempo de processamento
+- `Elapsed` - Tempo de processamento (ms)
+- `ElapsedMilliseconds` - Duração precisa em milissegundos
 - `UserAgent` - Cliente que fez a requisição
 - `MachineName` - Servidor que processou
 - `ThreadId` - Thread de processamento
+
+### OpenTelemetry Tracing
+
+Tracing distribuído para rastreamento de requisições através de múltiplos serviços:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddEntityFrameworkCoreInstrumentation()
+        .AddOtlpExporter());
+```
+
+**Instrumentações habilitadas:**
+- ASP.NET Core (requisições HTTP)
+- HttpClient (chamadas externas)
+- Entity Framework Core (queries de banco)
+- Custom spans para operações de negócio
+
+### Request Logging Middleware
+
+Middleware customizado que registra métricas de tempo para cada requisição:
+
+```
+[14:32:15 INF] HTTP GET /api/v1/todolists responded 200 in 45.32 ms
+```
+
+**Propriedades capturadas:**
+- Duração total da requisição
+- Tempo de processamento do handler
+- Overhead do middleware pipeline
 
 ### Métricas Disponíveis
 
@@ -398,7 +449,7 @@ A API utiliza **JWT Bearer Tokens** para autenticação.
 │ Cliente │          │   API   │          │ Database │
 └────┬────┘          └────┬────┘          └────┬─────┘
      │                    │                    │
-     │ POST /api/auth/register                 │
+     │ POST /api/v1/auth/register              │
      │ {email, password, fullName}             │
      │───────────────────>│                    │
      │                    │ Criar usuário      │
@@ -408,7 +459,7 @@ A API utiliza **JWT Bearer Tokens** para autenticação.
      │    {token, email, fullName, expiresAt}  │
      │<───────────────────│                    │
      │                    │                    │
-     │ GET /api/todolists                      │
+     │ GET /api/v1/todolists                   │
      │ Authorization: Bearer <token>           │
      │───────────────────>│                    │
      │                    │ Validar JWT        │
@@ -443,7 +494,7 @@ A API utiliza **JWT Bearer Tokens** para autenticação.
 
 ```bash
 # 1. Registrar usuário
-curl -X POST http://localhost:5000/api/auth/register \
+curl -X POST http://localhost:5000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"user@example.com","password":"Test@123456","fullName":"John Doe"}'
 
@@ -451,9 +502,207 @@ curl -X POST http://localhost:5000/api/auth/register \
 # {"token":"eyJhbG...","email":"user@example.com","fullName":"John Doe","expiresAt":"..."}
 
 # 2. Usar token em requisições autenticadas
-curl http://localhost:5000/api/todolists \
+curl http://localhost:5000/api/v1/todolists \
   -H "Authorization: Bearer eyJhbG..."
 ```
+
+---
+
+## Segurança
+
+A API implementa múltiplas camadas de segurança para proteger contra ameaças comuns.
+
+### CORS (Cross-Origin Resource Sharing)
+
+Configuração via `appsettings.json`:
+
+```json
+{
+  "CorsSettings": {
+    "AllowedOrigins": ["https://app.example.com", "https://admin.example.com"],
+    "AllowedMethods": ["GET", "POST", "PUT", "DELETE", "PATCH"],
+    "AllowedHeaders": ["Content-Type", "Authorization", "X-Correlation-Id"],
+    "AllowCredentials": true,
+    "MaxAgeSeconds": 3600
+  }
+}
+```
+
+### Security Headers
+
+Headers de segurança injetados automaticamente em todas as respostas:
+
+| Header | Valor | Propósito |
+|--------|-------|-----------|
+| `X-Content-Type-Options` | `nosniff` | Previne MIME type sniffing |
+| `X-Frame-Options` | `DENY` | Previne clickjacking |
+| `X-XSS-Protection` | `1; mode=block` | Proteção XSS legada |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Controla informações de referrer |
+| `Content-Security-Policy` | `default-src 'self'` | Previne injeção de conteúdo |
+| `Permissions-Policy` | `geolocation=(), camera=()` | Restringe APIs do browser |
+
+### Rate Limiting
+
+Limites de requisições para proteção contra abuso:
+
+| Política | Limite | Janela | Aplicação |
+|----------|--------|--------|-----------|
+| `authenticated` | 200 requisições | 60 segundos | Usuários autenticados |
+| `anonymous` | 30 requisições | 60 segundos | Requisições não autenticadas |
+
+**Resposta ao exceder limite:**
+```json
+{
+  "type": "https://httpstatuses.com/429",
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Rate limit exceeded. Try again in 45 seconds.",
+  "retryAfter": 45
+}
+```
+
+Headers de rate limiting na resposta:
+- `X-RateLimit-Limit`: Limite total
+- `X-RateLimit-Remaining`: Requisições restantes
+- `X-RateLimit-Reset`: Tempo até reset (Unix timestamp)
+
+---
+
+## Versionamento da API
+
+A API utiliza versionamento via URL para garantir compatibilidade e evolução controlada.
+
+### Formato de URL
+
+```
+/api/v{version}/[controller]
+```
+
+**Exemplos:**
+- `/api/v1/todolists` - Versão 1
+- `/api/v2/todolists` - Versão 2 (futuro)
+
+### Configuração
+
+Baseado no pacote `Asp.Versioning.Mvc`:
+
+```csharp
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+    options.ApiVersionReader = new UrlSegmentApiVersionReader();
+})
+.AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+```
+
+### Headers de Resposta
+
+Todas as respostas incluem informações de versão:
+
+- `api-supported-versions`: Versões suportadas (ex: `1.0`)
+- `api-deprecated-versions`: Versões deprecadas (se houver)
+
+---
+
+## Tratamento de Erros
+
+A API implementa o padrão **RFC 7807 Problem Details** para respostas de erro estruturadas.
+
+### Estrutura do Problema
+
+```json
+{
+  "type": "https://todoapp.com/errors/validation",
+  "title": "Validation Error",
+  "status": 400,
+  "detail": "One or more validation errors occurred.",
+  "instance": "/api/v1/todolists",
+  "traceId": "00-abc123...",
+  "errorCode": "VAL-001",
+  "errors": {
+    "title": ["Título é obrigatório"]
+  }
+}
+```
+
+### Códigos de Erro
+
+| Código | Categoria | Descrição |
+|--------|-----------|-----------|
+| `VAL-001` | Validation | Erro de validação de campo |
+| `VAL-002` | Validation | Formato de dados inválido |
+| `AUTH-001` | Authentication | Token inválido ou expirado |
+| `AUTH-002` | Authentication | Credenciais inválidas |
+| `AUTH-003` | Authorization | Acesso não autorizado ao recurso |
+| `RES-001` | Resource | Recurso não encontrado |
+| `RES-002` | Resource | Conflito de recurso |
+| `BUS-001` | Business | Regra de negócio violada |
+| `SYS-001` | System | Erro interno do servidor |
+
+### Mapeamento de Exceções
+
+| Exceção | Status HTTP | Código |
+|---------|-------------|--------|
+| `ValidationException` | 400 Bad Request | VAL-001 |
+| `NotFoundException` | 404 Not Found | RES-001 |
+| `DomainException` | 400 Bad Request | BUS-001 |
+| `UnauthorizedAccessException` | 403 Forbidden | AUTH-003 |
+| `Exception` (genérica) | 500 Internal Server Error | SYS-001 |
+
+---
+
+## Resiliência
+
+A API implementa padrões de resiliência para garantir estabilidade e recuperação automática de falhas.
+
+### HTTP Resilience
+
+Políticas de resiliência para chamadas HTTP externas usando `Microsoft.Extensions.Http.Resilience`:
+
+| Política | Configuração | Descrição |
+|----------|--------------|-----------|
+| Retry | 3 tentativas, backoff exponencial (2s base) | Retentar em falhas transientes |
+| Circuit Breaker | 50% falhas, 30s duração | Evitar sobrecarga em serviços degradados |
+| Timeout | 30 segundos | Limite de tempo por requisição |
+
+**Exemplo de configuração:**
+```csharp
+builder.Services.AddHttpClient("ExternalApi")
+    .AddStandardResilienceHandler(options =>
+    {
+        options.Retry.MaxRetryAttempts = 3;
+        options.Retry.Delay = TimeSpan.FromSeconds(2);
+        options.CircuitBreaker.FailureRatio = 0.5;
+        options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(30);
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(30);
+    });
+```
+
+### Database Resilience
+
+Políticas de resiliência para operações de banco de dados:
+
+```csharp
+options.UseNpgsql(connectionString, npgsqlOptions =>
+{
+    npgsqlOptions.EnableRetryOnFailure(
+        maxRetryCount: 3,
+        maxRetryDelay: TimeSpan.FromSeconds(10),
+        errorCodesToAdd: null);
+});
+```
+
+| Configuração | Valor | Descrição |
+|--------------|-------|-----------|
+| Max Retry Count | 3 | Número máximo de retentativas |
+| Max Retry Delay | 10 segundos | Tempo máximo entre retentativas |
+| Transient Errors | Automático | Detecta erros transientes do PostgreSQL |
 
 ---
 
@@ -463,10 +712,10 @@ curl http://localhost:5000/api/todolists \
 
 | Método | Endpoint | Descrição | Auth |
 |--------|----------|-----------|------|
-| POST | `/api/auth/register` | Registrar novo usuário | Não |
-| POST | `/api/auth/login` | Autenticar usuário | Não |
+| POST | `/api/v1/auth/register` | Registrar novo usuário | Não |
+| POST | `/api/v1/auth/login` | Autenticar usuário | Não |
 
-#### POST /api/auth/register
+#### POST /api/v1/auth/register
 
 **Request:**
 ```json
@@ -489,8 +738,9 @@ curl http://localhost:5000/api/todolists \
 
 **Erros:**
 - `400 Bad Request` - Email já em uso ou validação falhou
+- `429 Too Many Requests` - Limite de requisições excedido
 
-#### POST /api/auth/login
+#### POST /api/v1/auth/login
 
 **Request:**
 ```json
@@ -512,6 +762,7 @@ curl http://localhost:5000/api/todolists \
 
 **Erros:**
 - `401 Unauthorized` - Credenciais inválidas
+- `429 Too Many Requests` - Limite de requisições excedido
 
 ---
 
@@ -519,13 +770,13 @@ curl http://localhost:5000/api/todolists \
 
 | Método | Endpoint | Descrição | Auth |
 |--------|----------|-----------|------|
-| GET | `/api/todolists` | Listar todas as listas do usuário | Sim |
-| GET | `/api/todolists/{id}` | Obter lista por ID | Sim |
-| POST | `/api/todolists` | Criar nova lista | Sim |
-| PUT | `/api/todolists/{id}` | Atualizar lista | Sim |
-| DELETE | `/api/todolists/{id}` | Excluir lista | Sim |
+| GET | `/api/v1/todolists` | Listar todas as listas do usuário | Sim |
+| GET | `/api/v1/todolists/{id}` | Obter lista por ID | Sim |
+| POST | `/api/v1/todolists` | Criar nova lista | Sim |
+| PUT | `/api/v1/todolists/{id}` | Atualizar lista | Sim |
+| DELETE | `/api/v1/todolists/{id}` | Excluir lista | Sim |
 
-#### GET /api/todolists
+#### GET /api/v1/todolists
 
 **Query Parameters:**
 - `page` (int, default: 1) - Número da página
@@ -552,7 +803,7 @@ curl http://localhost:5000/api/todolists \
 }
 ```
 
-#### GET /api/todolists/{id}
+#### GET /api/v1/todolists/{id}
 
 **Response (200 OK):**
 ```json
@@ -575,8 +826,9 @@ curl http://localhost:5000/api/todolists \
 
 **Erros:**
 - `404 Not Found` - Lista não encontrada
+- `429 Too Many Requests` - Limite de requisições excedido
 
-#### POST /api/todolists
+#### POST /api/v1/todolists
 
 **Request:**
 ```json
@@ -592,9 +844,9 @@ curl http://localhost:5000/api/todolists \
 ```
 
 **Headers:**
-- `Location: /api/todolists/{id}`
+- `Location: /api/v1/todolists/{id}`
 
-#### PUT /api/todolists/{id}
+#### PUT /api/v1/todolists/{id}
 
 **Request:**
 ```json
@@ -610,13 +862,15 @@ curl http://localhost:5000/api/todolists \
 **Erros:**
 - `400 Bad Request` - ID não confere ou validação falhou
 - `404 Not Found` - Lista não encontrada
+- `429 Too Many Requests` - Limite de requisições excedido
 
-#### DELETE /api/todolists/{id}
+#### DELETE /api/v1/todolists/{id}
 
 **Response:** `204 No Content`
 
 **Erros:**
 - `404 Not Found` - Lista não encontrada
+- `429 Too Many Requests` - Limite de requisições excedido
 
 ---
 
@@ -624,14 +878,14 @@ curl http://localhost:5000/api/todolists \
 
 | Método | Endpoint | Descrição | Auth |
 |--------|----------|-----------|------|
-| GET | `/api/todoitems` | Listar tarefas de uma lista | Sim |
-| GET | `/api/todoitems/{id}` | Obter tarefa por ID | Sim |
-| POST | `/api/todoitems` | Criar nova tarefa | Sim |
-| PUT | `/api/todoitems/{id}` | Atualizar tarefa | Sim |
-| PATCH | `/api/todoitems/{id}/complete` | Marcar como concluída | Sim |
-| DELETE | `/api/todoitems/{id}` | Excluir tarefa | Sim |
+| GET | `/api/v1/todoitems` | Listar tarefas de uma lista | Sim |
+| GET | `/api/v1/todoitems/{id}` | Obter tarefa por ID | Sim |
+| POST | `/api/v1/todoitems` | Criar nova tarefa | Sim |
+| PUT | `/api/v1/todoitems/{id}` | Atualizar tarefa | Sim |
+| PATCH | `/api/v1/todoitems/{id}/complete` | Marcar como concluída | Sim |
+| DELETE | `/api/v1/todoitems/{id}` | Excluir tarefa | Sim |
 
-#### GET /api/todoitems
+#### GET /api/v1/todoitems
 
 **Query Parameters:**
 - `todoListId` (guid, required) - ID da lista
@@ -663,7 +917,7 @@ curl http://localhost:5000/api/todolists \
 }
 ```
 
-#### POST /api/todoitems
+#### POST /api/v1/todoitems
 
 **Request:**
 ```json
@@ -687,7 +941,7 @@ curl http://localhost:5000/api/todolists \
 "guid (ID da tarefa criada)"
 ```
 
-#### PATCH /api/todoitems/{id}/complete
+#### PATCH /api/v1/todoitems/{id}/complete
 
 **Response:** `204 No Content`
 
@@ -831,7 +1085,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var command = new CreateTodoListCommand("My List", null);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todolists", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);

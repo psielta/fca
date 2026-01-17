@@ -114,15 +114,25 @@ TodoApp/
         ├── Program.cs
         ├── appsettings.json
         ├── appsettings.Development.json
+        ├── Configuration/
+        │   ├── CorsSettings.cs
+        │   ├── SecurityHeadersSettings.cs
+        │   └── ConfigureSwaggerOptions.cs
         ├── Controllers/
         │   ├── AuthController.cs
         │   ├── TodoListsController.cs
         │   └── TodoItemsController.cs
         ├── Extensions/
+        │   ├── ApiVersioningExtensions.cs
+        │   ├── RateLimitingExtensions.cs
+        │   ├── SecurityExtensions.cs
+        │   ├── HttpResilienceExtensions.cs
         │   └── ServiceCollectionExtensions.cs
         ├── Filters/
         │   └── ApiExceptionFilterAttribute.cs
         └── Middleware/
+            ├── GlobalExceptionMiddleware.cs
+            ├── SecurityHeadersMiddleware.cs
             └── RequestLoggingMiddleware.cs
 ```
 
@@ -835,15 +845,20 @@ public static class DependencyInjection
 
 ## Camada WebApi
 
-Ponto de entrada da aplicação, contém controllers, middleware e configuração.
+Ponto de entrada da aplicação, contém controllers, middleware, configuração, extensões e aspectos transversais como segurança, versionamento e resiliência.
 
 ### Pacotes NuGet
 
 ```xml
 <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="7.*" />
+    <PackageReference Include="Asp.Versioning.Mvc" Version="8.*" />
+    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="8.*" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.*" />
     <PackageReference Include="Serilog.AspNetCore" Version="9.*" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.*" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.*" />
 </ItemGroup>
 ```
 
@@ -1049,7 +1064,8 @@ public class ApiExceptionFilterAttribute : ExceptionFilterAttribute
 namespace TodoApp.WebApi.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/[controller]")]
 [Authorize]
 public class TodoListsController(ISender sender) : ControllerBase
 {
@@ -2321,7 +2337,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
     protected async Task<string> GetAuthTokenAsync(string email = "test@example.com", string password = "Test123!")
     {
         // Register user
-        var registerResponse = await Client.PostAsJsonAsync("/api/auth/register", new
+        var registerResponse = await Client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             Email = email,
             Password = password,
@@ -2331,7 +2347,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         if (!registerResponse.IsSuccessStatusCode)
         {
             // User might already exist, try login
-            var loginResponse = await Client.PostAsJsonAsync("/api/auth/login", new
+            var loginResponse = await Client.PostAsJsonAsync("/api/v1/auth/login", new
             {
                 Email = email,
                 Password = password
@@ -2352,7 +2368,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     protected async Task<Guid> CreateTodoListAsync(string? title = null)
     {
-        var response = await Client.PostAsJsonAsync("/api/todolists", new
+        var response = await Client.PostAsJsonAsync("/api/v1/todolists", new
         {
             Title = title ?? Faker.Lorem.Sentence(3),
             Description = Faker.Lorem.Paragraph()
@@ -2363,7 +2379,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     protected async Task<Guid> CreateTodoItemAsync(Guid todoListId, string? title = null)
     {
-        var response = await Client.PostAsJsonAsync("/api/todoitems", new
+        var response = await Client.PostAsJsonAsync("/api/v1/todoitems", new
         {
             TodoListId = todoListId,
             Title = title ?? Faker.Lorem.Sentence(3),
@@ -2399,7 +2415,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         };
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", request);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", request);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -2416,7 +2432,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
     {
         // Arrange
         var email = Faker.Internet.Email();
-        await Client.PostAsJsonAsync("/api/auth/register", new
+        await Client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             Email = email,
             Password = "ValidPass123!",
@@ -2424,7 +2440,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         });
 
         // Act - Try to register with same email
-        var response = await Client.PostAsJsonAsync("/api/auth/register", new
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             Email = email,
             Password = "AnotherPass123!",
@@ -2447,7 +2463,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         };
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", request);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", request);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -2460,7 +2476,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         var email = Faker.Internet.Email();
         var password = "ValidPass123!";
         
-        await Client.PostAsJsonAsync("/api/auth/register", new
+        await Client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             Email = email,
             Password = password,
@@ -2468,7 +2484,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         });
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", new
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             Email = email,
             Password = password
@@ -2486,7 +2502,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
     {
         // Arrange
         var email = Faker.Internet.Email();
-        await Client.PostAsJsonAsync("/api/auth/register", new
+        await Client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             Email = email,
             Password = "ValidPass123!",
@@ -2494,7 +2510,7 @@ public class AuthControllerTests(TestWebApplicationFactory factory) : Integratio
         });
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", new
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             Email = email,
             Password = "WrongPassword123!"
@@ -2517,7 +2533,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
     public async Task GetAll_WithoutAuth_ShouldReturnUnauthorized()
     {
         // Act
-        var response = await Client.GetAsync("/api/todolists");
+        var response = await Client.GetAsync("/api/v1/todolists");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -2531,7 +2547,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         SetAuthToken(token);
 
         // Act
-        var response = await Client.GetAsync("/api/todolists");
+        var response = await Client.GetAsync("/api/v1/todolists");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -2555,7 +2571,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         };
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todolists", request);
+        var response = await Client.PostAsJsonAsync("/api/v1/todolists", request);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -2575,7 +2591,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         SetAuthToken(token);
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todolists", new
+        var response = await Client.PostAsJsonAsync("/api/v1/todolists", new
         {
             Title = "",
             Description = "Some description"
@@ -2595,7 +2611,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         var listId = await CreateTodoListAsync("My Test List");
 
         // Act
-        var response = await Client.GetAsync($"/api/todolists/{listId}");
+        var response = await Client.GetAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -2613,7 +2629,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         SetAuthToken(token);
 
         // Act
-        var response = await Client.GetAsync($"/api/todolists/{Guid.NewGuid()}");
+        var response = await Client.GetAsync($"/api/v1/todolists/{Guid.NewGuid()}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -2631,7 +2647,7 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         SetAuthToken(token2);
 
         // Act
-        var response = await Client.GetAsync($"/api/todolists/{listId}");
+        var response = await Client.GetAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -2653,13 +2669,13 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         };
 
         // Act
-        var response = await Client.PutAsJsonAsync($"/api/todolists/{listId}", updateRequest);
+        var response = await Client.PutAsJsonAsync($"/api/v1/todolists/{listId}", updateRequest);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify update
-        var getResponse = await Client.GetAsync($"/api/todolists/{listId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todolists/{listId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoListDetailDto>();
         result!.Title.Should().Be("Updated Title");
     }
@@ -2674,13 +2690,13 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         var listId = await CreateTodoListAsync();
 
         // Act
-        var response = await Client.DeleteAsync($"/api/todolists/{listId}");
+        var response = await Client.DeleteAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify deletion
-        var getResponse = await Client.GetAsync($"/api/todolists/{listId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todolists/{listId}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -2695,10 +2711,10 @@ public class TodoListsControllerTests(TestWebApplicationFactory factory) : Integ
         var itemId = await CreateTodoItemAsync(listId);
 
         // Act
-        await Client.DeleteAsync($"/api/todolists/{listId}");
+        await Client.DeleteAsync($"/api/v1/todolists/{listId}");
 
         // Assert
-        var response = await Client.GetAsync($"/api/todoitems/{itemId}");
+        var response = await Client.GetAsync($"/api/v1/todoitems/{itemId}");
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }
@@ -2729,7 +2745,7 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         };
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todoitems", request);
+        var response = await Client.PostAsJsonAsync("/api/v1/todoitems", request);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -2746,7 +2762,7 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         SetAuthToken(token);
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todoitems", new
+        var response = await Client.PostAsJsonAsync("/api/v1/todoitems", new
         {
             TodoListId = Guid.NewGuid(),
             Title = "Test Item",
@@ -2772,7 +2788,7 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         await CreateTodoItemWithPriorityAsync(listId, TodoPriority.High);
 
         // Act
-        var response = await Client.GetAsync($"/api/todoitems?todoListId={listId}&priority=High");
+        var response = await Client.GetAsync($"/api/v1/todoitems?todoListId={listId}&priority=High");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -2793,13 +2809,13 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         var itemId = await CreateTodoItemAsync(listId);
 
         // Act
-        var response = await Client.PatchAsync($"/api/todoitems/{itemId}/complete", null);
+        var response = await Client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify
-        var getResponse = await Client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDto>();
         result!.IsCompleted.Should().BeTrue();
         result.CompletedAt.Should().NotBeNull();
@@ -2815,16 +2831,16 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         var listId = await CreateTodoListAsync();
         var itemId = await CreateTodoItemAsync(listId);
         
-        await Client.PatchAsync($"/api/todoitems/{itemId}/complete", null);
+        await Client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
 
         // Act
-        var response = await Client.PatchAsync($"/api/todoitems/{itemId}/uncomplete", null);
+        var response = await Client.PatchAsync($"/api/v1/todoitems/{itemId}/uncomplete", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify
-        var getResponse = await Client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDto>();
         result!.IsCompleted.Should().BeFalse();
         result.CompletedAt.Should().BeNull();
@@ -2850,13 +2866,13 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         };
 
         // Act
-        var response = await Client.PutAsJsonAsync($"/api/todoitems/{itemId}", updateRequest);
+        var response = await Client.PutAsJsonAsync($"/api/v1/todoitems/{itemId}", updateRequest);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify
-        var getResponse = await Client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDto>();
         result!.Title.Should().Be("Updated Title");
         result.Priority.Should().Be(TodoPriority.Critical);
@@ -2873,13 +2889,13 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         var itemId = await CreateTodoItemAsync(listId);
 
         // Act
-        var response = await Client.DeleteAsync($"/api/todoitems/{itemId}");
+        var response = await Client.DeleteAsync($"/api/v1/todoitems/{itemId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         
         // Verify
-        var getResponse = await Client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await Client.GetAsync($"/api/v1/todoitems/{itemId}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -2899,11 +2915,11 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
         }
 
         // Act - Get first page
-        var response1 = await Client.GetAsync($"/api/todoitems?todoListId={listId}&page=1&pageSize=10");
+        var response1 = await Client.GetAsync($"/api/v1/todoitems?todoListId={listId}&page=1&pageSize=10");
         var page1 = await response1.Content.ReadFromJsonAsync<PaginatedList<TodoItemDto>>();
 
         // Act - Get second page
-        var response2 = await Client.GetAsync($"/api/todoitems?todoListId={listId}&page=2&pageSize=10");
+        var response2 = await Client.GetAsync($"/api/v1/todoitems?todoListId={listId}&page=2&pageSize=10");
         var page2 = await response2.Content.ReadFromJsonAsync<PaginatedList<TodoItemDto>>();
 
         // Assert
@@ -2920,7 +2936,7 @@ public class TodoItemsControllerTests(TestWebApplicationFactory factory) : Integ
 
     private async Task<Guid> CreateTodoItemWithPriorityAsync(Guid listId, TodoPriority priority)
     {
-        var response = await Client.PostAsJsonAsync("/api/todoitems", new
+        var response = await Client.PostAsJsonAsync("/api/v1/todoitems", new
         {
             TodoListId = listId,
             Title = Faker.Lorem.Sentence(3),
@@ -3116,6 +3132,210 @@ Exemplos:
 - `Validate_WithEmptyTitle_ShouldHaveValidationError`
 - `Complete_WhenAlreadyCompleted_ShouldNotChangeCompletedAt`
 
+## Segurança
+
+A aplicação implementa múltiplas camadas de segurança:
+
+### Arquitetura de Segurança
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        Requisição HTTP                          │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    Rate Limiting Middleware                      │
+│              (30 req/min anonymous, 200 req/min auth)           │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    CORS Middleware                               │
+│              (Validação de origem configurável)                  │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                Security Headers Middleware                       │
+│     (X-Content-Type-Options, X-Frame-Options, CSP, etc.)        │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                 Authentication Middleware                        │
+│                    (JWT Bearer Token)                            │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                  Authorization Middleware                        │
+│                  (Claims-based policies)                         │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                       Controller                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Componentes de Segurança
+
+| Componente | Arquivo | Responsabilidade |
+|------------|---------|------------------|
+| CorsSettings | `Configuration/CorsSettings.cs` | Configuração de origens permitidas |
+| SecurityHeadersSettings | `Configuration/SecurityHeadersSettings.cs` | Headers de segurança |
+| SecurityHeadersMiddleware | `Middleware/SecurityHeadersMiddleware.cs` | Injeção de headers |
+| RateLimitingExtensions | `Extensions/RateLimitingExtensions.cs` | Políticas de rate limiting |
+
+---
+
+## Tratamento de Erros
+
+A aplicação implementa o padrão RFC 7807 Problem Details para respostas de erro estruturadas.
+
+### Fluxo de Exceções
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      Handler/Controller                          │
+│                 throw ValidationException()                      │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                GlobalExceptionMiddleware                         │
+│              Captura exceção não tratada                         │
+│              Determina tipo de erro                              │
+│              Mapeia para código de erro                          │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                   ApiProblemDetails                              │
+│                                                                  │
+│  {                                                               │
+│    "type": "https://todoapp.com/errors/validation",              │
+│    "title": "Validation Error",                                  │
+│    "status": 400,                                                │
+│    "detail": "...",                                              │
+│    "errorCode": "VAL-001",                                       │
+│    "traceId": "...",                                             │
+│    "errors": { ... }                                             │
+│  }                                                               │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Mapeamento de Exceções
+
+| Exceção | Status HTTP | Error Code |
+|---------|-------------|------------|
+| `ValidationException` | 400 | VAL-001 |
+| `NotFoundException` | 404 | RES-001 |
+| `DomainException` | 400 | BUS-001 |
+| `UnauthorizedAccessException` | 403 | AUTH-003 |
+| `Exception` | 500 | SYS-001 |
+
+---
+
+## Resiliência
+
+Políticas de resiliência para garantir estabilidade e recuperação automática.
+
+### Arquitetura de Resiliência
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      HTTP Client Call                            │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                   Timeout Policy (30s)                           │
+│              Limite de tempo por requisição                      │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                   Retry Policy (3x)                              │
+│         Exponential backoff: 2s, 4s, 8s                          │
+│         Apenas para erros transientes                            │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│              Circuit Breaker (50% falhas, 30s)                   │
+│         Abre circuito após 50% de falhas                         │
+│         Mantém aberto por 30 segundos                            │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    External Service                              │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Database Resilience
+
+```csharp
+options.UseNpgsql(connectionString, npgsqlOptions =>
+{
+    npgsqlOptions.EnableRetryOnFailure(
+        maxRetryCount: 3,
+        maxRetryDelay: TimeSpan.FromSeconds(10),
+        errorCodesToAdd: null);
+});
+```
+
+---
+
+## Versionamento da API
+
+Estratégia de versionamento via URL para evolução controlada.
+
+### Configuração
+
+```csharp
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+    options.ApiVersionReader = new UrlSegmentApiVersionReader();
+})
+.AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+```
+
+### Formato de Rota
+
+```
+/api/v{version}/[controller]
+
+Exemplos:
+- /api/v1/todolists
+- /api/v1/todoitems
+- /api/v1/auth/register
+```
+
+### Controller com Versionamento
+
+```csharp
+[ApiController]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/[controller]")]
+[Authorize]
+public class TodoListsController : ControllerBase
+{
+    // ...
+}
+```
+
+---
+
 ## Boas Práticas
 
 1. **Domain**: Mantenha puro, sem dependências externas. Use métodos estáticos `Create()` para factory pattern.
@@ -3130,20 +3350,24 @@ Exemplos:
 
 6. **Segurança**: Nunca commite secrets. Use User Secrets em desenvolvimento e variáveis de ambiente em produção.
 
+7. **Versionamento**: Use versionamento via URL. Mantenha compatibilidade retroativa dentro da mesma major version.
+
+8. **Resiliência**: Configure políticas de retry e circuit breaker para chamadas externas. Use EnableRetryOnFailure para banco de dados.
+
 ## Endpoints da API
 
 | Método | Rota | Descrição | Auth |
 |--------|------|-----------|------|
-| POST | /api/auth/register | Registrar usuário | Não |
-| POST | /api/auth/login | Login | Não |
-| GET | /api/todolists | Listar listas | Sim |
-| GET | /api/todolists/{id} | Obter lista por ID | Sim |
-| POST | /api/todolists | Criar lista | Sim |
-| PUT | /api/todolists/{id} | Atualizar lista | Sim |
-| DELETE | /api/todolists/{id} | Deletar lista | Sim |
-| GET | /api/todoitems?todoListId={id} | Listar items | Sim |
-| GET | /api/todoitems/{id} | Obter item por ID | Sim |
-| POST | /api/todoitems | Criar item | Sim |
-| PUT | /api/todoitems/{id} | Atualizar item | Sim |
-| PATCH | /api/todoitems/{id}/complete | Completar item | Sim |
-| DELETE | /api/todoitems/{id} | Deletar item | Sim |
+| POST | /api/v1/auth/register | Registrar usuário | Não |
+| POST | /api/v1/auth/login | Login | Não |
+| GET | /api/v1/todolists | Listar listas | Sim |
+| GET | /api/v1/todolists/{id} | Obter lista por ID | Sim |
+| POST | /api/v1/todolists | Criar lista | Sim |
+| PUT | /api/v1/todolists/{id} | Atualizar lista | Sim |
+| DELETE | /api/v1/todolists/{id} | Deletar lista | Sim |
+| GET | /api/v1/todoitems?todoListId={id} | Listar items | Sim |
+| GET | /api/v1/todoitems/{id} | Obter item por ID | Sim |
+| POST | /api/v1/todoitems | Criar item | Sim |
+| PUT | /api/v1/todoitems/{id} | Atualizar item | Sim |
+| PATCH | /api/v1/todoitems/{id}/complete | Completar item | Sim |
+| DELETE | /api/v1/todoitems/{id} | Deletar item | Sim |
