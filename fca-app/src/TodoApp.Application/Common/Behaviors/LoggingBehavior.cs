@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using TodoApp.Application.Common.Interfaces;
@@ -6,7 +7,8 @@ namespace TodoApp.Application.Common.Behaviors;
 
 public class LoggingBehavior<TRequest, TResponse>(
     ILogger<LoggingBehavior<TRequest, TResponse>> logger,
-    ICurrentUserService currentUserService)
+    ICurrentUserService currentUserService,
+    ICorrelationContext correlationContext)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {
@@ -17,12 +19,21 @@ public class LoggingBehavior<TRequest, TResponse>(
     {
         var requestName = typeof(TRequest).Name;
         var userId = currentUserService.UserId ?? "Anonymous";
+        var correlationId = correlationContext.CorrelationId ?? "N/A";
 
-        logger.LogInformation("Handling {RequestName} for user {UserId}", requestName, userId);
+        var stopwatch = Stopwatch.StartNew();
+
+        logger.LogInformation(
+            "Handling {RequestName} for user {UserId} [CorrelationId: {CorrelationId}]",
+            requestName, userId, correlationId);
 
         var response = await next();
 
-        logger.LogInformation("Handled {RequestName} for user {UserId}", requestName, userId);
+        stopwatch.Stop();
+
+        logger.LogInformation(
+            "Handled {RequestName} for user {UserId} in {ElapsedMs}ms [CorrelationId: {CorrelationId}]",
+            requestName, userId, stopwatch.ElapsedMilliseconds, correlationId);
 
         return response;
     }

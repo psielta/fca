@@ -8,9 +8,12 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=todoapp;Username=postgres;Password=postgres
+      - Serilog__SeqUrl=http://seq:5341
     depends_on:
       db:
         condition: service_healthy
+      seq:
+        condition: service_started
     networks:
       - todoapp-network
 
@@ -32,8 +35,58 @@ services:
     networks:
       - todoapp-network
 
+  # Log aggregation - UI at http://localhost:8081
+  seq:
+    image: datalust/seq:latest
+    environment:
+      - ACCEPT_EULA=Y
+    ports:
+      - "5341:5341"
+      - "8081:80"
+    volumes:
+      - seq_data:/data
+    networks:
+      - todoapp-network
+
+  # Metrics - UI at http://localhost:9090
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    depends_on:
+      - api
+    networks:
+      - todoapp-network
+
+  # Dashboards - UI at http://localhost:3000
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - todoapp-network
+
 volumes:
   postgres_data:
+  seq_data:
+  prometheus_data:
+  grafana_data:
 
 networks:
   todoapp-network:

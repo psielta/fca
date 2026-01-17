@@ -8,6 +8,7 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 - [Arquitetura](#arquitetura)
 - [Estrutura do Projeto](#estrutura-do-projeto)
 - [Configuração e Execução](#configuração-e-execução)
+- [Observabilidade](#observabilidade)
 - [Autenticação](#autenticação)
 - [Endpoints da API](#endpoints-da-api)
 - [Banco de Dados](#banco-de-dados)
@@ -34,6 +35,11 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 | FluentAssertions | 8.x | Assertions fluentes para testes |
 | Testcontainers | 4.x | Containers para testes de integração |
 | Bogus | 35.x | Geração de dados fake para testes |
+| Serilog | 10.x | Logging estruturado |
+| Seq | - | Agregação e visualização de logs |
+| OpenTelemetry | 1.x | Métricas e tracing |
+| Prometheus | - | Coleta de métricas |
+| Grafana | - | Dashboards e visualização |
 
 ---
 
@@ -285,6 +291,99 @@ docker-compose down -v
 
 - **Swagger UI**: http://localhost:5000/swagger
 - **OpenAPI JSON**: http://localhost:5000/swagger/v1/swagger.json
+
+---
+
+## Observabilidade
+
+O projeto implementa observabilidade completa com logging estruturado, métricas e health checks.
+
+### Stack de Observabilidade
+
+| Componente | URL | Descrição |
+|------------|-----|-----------|
+| Seq | http://localhost:8081 | Agregação e visualização de logs |
+| Prometheus | http://localhost:9090 | Coleta e armazenamento de métricas |
+| Grafana | http://localhost:3000 | Dashboards (login: admin/admin) |
+
+### Endpoints de Saúde
+
+| Endpoint | Descrição | Uso |
+|----------|-----------|-----|
+| `GET /health` | Liveness check - verifica se a aplicação está rodando | Kubernetes liveness probe |
+| `GET /ready` | Readiness check - verifica conexão com banco de dados | Kubernetes readiness probe |
+| `GET /metrics` | Métricas em formato Prometheus | Scraping pelo Prometheus |
+
+### Correlation ID
+
+Todas as requisições são rastreadas através de um Correlation ID único:
+
+- **Header**: `X-Correlation-Id`
+- Se não fornecido, um ID único é gerado automaticamente
+- O ID é propagado em todos os logs e retornado no header de resposta
+
+```bash
+# Testar com Correlation ID específico
+curl -H "X-Correlation-Id: meu-teste-123" http://localhost:5000/api/todolists
+
+# O mesmo ID aparecerá:
+# - Nos logs do Seq
+# - No header de resposta X-Correlation-Id
+```
+
+### Logging Estruturado
+
+Os logs são enviados para o Seq em formato JSON estruturado com:
+
+- `CorrelationId` - ID único da requisição
+- `RequestMethod` - Método HTTP
+- `RequestPath` - Caminho da requisição
+- `StatusCode` - Código de resposta
+- `Elapsed` - Tempo de processamento
+- `UserAgent` - Cliente que fez a requisição
+- `MachineName` - Servidor que processou
+- `ThreadId` - Thread de processamento
+
+### Métricas Disponíveis
+
+Métricas expostas no endpoint `/metrics`:
+
+**Métricas de Sistema (Runtime)**:
+- `process_cpu_seconds_total` - Uso de CPU
+- `dotnet_gc_*` - Métricas de Garbage Collection
+- `process_working_set_bytes` - Uso de memória
+
+**Métricas HTTP**:
+- `http_server_request_duration_seconds` - Duração das requisições
+- `http_server_active_requests` - Requisições em andamento
+
+**Métricas de Negócio Customizadas**:
+- `todoapp_todos_created_total` - Total de todos criados
+- `todoapp_todos_completed_total` - Total de todos completados
+- `todoapp_users_registered_total` - Total de usuários registrados
+
+### Verificação Rápida
+
+```bash
+# 1. Subir a stack completa
+docker-compose up -d
+
+# 2. Verificar health checks
+curl http://localhost:5000/health
+# Resposta: {"status":"Healthy","totalDuration":"00:00:00.001",...}
+
+curl http://localhost:5000/ready
+# Resposta: {"status":"Healthy","entries":{"postgresql":{"status":"Healthy",...}}}
+
+# 3. Verificar métricas
+curl http://localhost:5000/metrics
+# Resposta: Métricas em formato Prometheus
+
+# 4. Acessar UIs
+# - Seq: http://localhost:8081
+# - Prometheus: http://localhost:9090
+# - Grafana: http://localhost:3000 (admin/admin)
+```
 
 ---
 

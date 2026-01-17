@@ -2,21 +2,29 @@ using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using TodoApp.Application;
+using TodoApp.Application.Common.Interfaces;
 using TodoApp.Infrastructure;
 using TodoApp.Infrastructure.Data;
+using TodoApp.WebApi.Extensions;
 using TodoApp.WebApi.Filters;
+using TodoApp.WebApi.Middleware;
+using TodoApp.WebApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Serilog
-builder.Host.UseSerilog((context, config) =>
-    config.ReadFrom.Configuration(context.Configuration));
+builder.Host.ConfigureSerilog();
 
 // Services
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICorrelationContext, CorrelationContext>();
+
+// Observability
+builder.Services.AddHealthChecksConfiguration(builder.Configuration);
+builder.Services.AddOpenTelemetryConfiguration(builder.Configuration);
 
 builder.Services.AddControllers(options =>
     options.Filters.Add<ApiExceptionFilterAttribute>());
@@ -99,13 +107,17 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Pipeline
+app.UseCorrelationId();
+app.UseHealthChecksConfiguration();
+app.UseOpenTelemetryConfiguration();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLoggingWithCorrelation();
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
