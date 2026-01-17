@@ -9,7 +9,9 @@ namespace TodoApp.Infrastructure.Identity;
 
 public class JwtService(IConfiguration configuration) : IJwtService
 {
-    public string GenerateToken(string userId, string email, string fullName, IList<string> roles)
+    private const string PermissionClaimType = "permission";
+
+    public string GenerateToken(string userId, string email, string fullName, IList<string> roles, IList<string> permissions)
     {
         var jwtSettings = configuration.GetSection("JwtSettings");
         var key = new SymmetricSecurityKey(
@@ -24,6 +26,7 @@ public class JwtService(IConfiguration configuration) : IJwtService
         };
 
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+        claims.AddRange(permissions.Select(permission => new Claim(PermissionClaimType, permission)));
 
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 

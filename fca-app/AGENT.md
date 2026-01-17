@@ -346,6 +346,22 @@ HTTP Response
 | PATCH | `/api/v1/todoitems/{id}/complete` | Marcar como concluída | Sim |
 | DELETE | `/api/v1/todoitems/{id}` | Excluir tarefa | Sim |
 
+#### Users (`/api/v1/users`)
+
+| Método | Endpoint | Descrição | Permissão |
+|--------|----------|-----------|-----------|
+| GET | `/api/v1/users` | Listar usuários | `Users.View` |
+| GET | `/api/v1/users/{id}` | Obter usuário por ID | `Users.View` |
+| POST | `/api/v1/users` | Criar usuário | `Users.Create` |
+| PUT | `/api/v1/users/{id}` | Atualizar usuário | `Users.Edit` |
+| DELETE | `/api/v1/users/{id}` | Excluir usuário | `Users.Delete` |
+| GET | `/api/v1/users/{id}/roles` | Listar roles | `Users.View` |
+| POST | `/api/v1/users/{id}/roles` | Adicionar role | `Users.ManageRoles` |
+| DELETE | `/api/v1/users/{id}/roles/{role}` | Remover role | `Users.ManageRoles` |
+| GET | `/api/v1/users/{id}/permissions` | Listar permissões | `Users.View` |
+| POST | `/api/v1/users/{id}/permissions` | Adicionar permissão | `Users.ManagePermissions` |
+| DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão | `Users.ManagePermissions` |
+
 ### Códigos de Erro (RFC 7807)
 
 ```json
@@ -384,6 +400,203 @@ HTTP Response
 | `DomainException` | 400 Bad Request | BUS-001 |
 | `UnauthorizedAccessException` | 403 Forbidden | AUTH-003 |
 | `Exception` (genérica) | 500 Internal Server Error | SYS-001 |
+
+---
+
+## Autorização (Roles e Permissões)
+
+### Arquitetura de Autorização
+
+O sistema implementa autorização baseada em **Roles** e **Permissões** granulares via claims JWT.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Sistema de Autorização                    │
+├─────────────────────────────────────────────────────────────┤
+│  src/TodoApp.Application/Common/Authorization/              │
+│  ├── Permissions.cs      # Definição de permissões          │
+│  └── Roles.cs            # Definição de roles               │
+├─────────────────────────────────────────────────────────────┤
+│  src/TodoApp.Infrastructure/Identity/                        │
+│  ├── Authorization/                                          │
+│  │   ├── PermissionAuthorizationHandler.cs                  │
+│  │   └── PermissionAuthorizationPolicyProvider.cs           │
+│  ├── UserManagementService.cs  # CRUD de usuários           │
+│  └── IdentityService.cs        # Autenticação               │
+├─────────────────────────────────────────────────────────────┤
+│  src/TodoApp.WebApi/Controllers/                             │
+│  └── UsersController.cs        # Gestão de usuários         │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Roles
+
+| Role | Comportamento |
+|------|---------------|
+| `Administrator` | Bypass completo - não verifica permissões |
+| `User` | Verifica permissões no JWT |
+
+### Permissões (15 total)
+
+```csharp
+// src/TodoApp.Application/Common/Authorization/Permissions.cs
+public static class Permissions
+{
+    public static class TodoLists
+    {
+        public const string View = "TodoLists.View";
+        public const string Create = "TodoLists.Create";
+        public const string Edit = "TodoLists.Edit";
+        public const string Delete = "TodoLists.Delete";
+    }
+
+    public static class TodoItems
+    {
+        public const string View = "TodoItems.View";
+        public const string Create = "TodoItems.Create";
+        public const string Edit = "TodoItems.Edit";
+        public const string Delete = "TodoItems.Delete";
+        public const string Complete = "TodoItems.Complete";
+    }
+
+    public static class Users
+    {
+        public const string View = "Users.View";
+        public const string Create = "Users.Create";
+        public const string Edit = "Users.Edit";
+        public const string Delete = "Users.Delete";
+        public const string ManageRoles = "Users.ManageRoles";
+        public const string ManagePermissions = "Users.ManagePermissions";
+    }
+}
+```
+
+### Permissões Padrão por Role
+
+```csharp
+// src/TodoApp.Application/Common/Authorization/Roles.cs
+public static IReadOnlyList<string> GetDefaultPermissions(string role)
+{
+    return role switch
+    {
+        Administrator => [], // Bypass - não precisa de permissões
+        User => [
+            // TodoLists
+            Permissions.TodoLists.View,
+            Permissions.TodoLists.Create,
+            Permissions.TodoLists.Edit,
+            Permissions.TodoLists.Delete,
+            // TodoItems
+            Permissions.TodoItems.View,
+            Permissions.TodoItems.Create,
+            Permissions.TodoItems.Edit,
+            Permissions.TodoItems.Delete,
+            Permissions.TodoItems.Complete,
+            // Users (apenas visualização)
+            Permissions.Users.View
+        ],
+        _ => []
+    };
+}
+```
+
+### Uso em Controllers
+
+```csharp
+// Proteger endpoint com permissão específica
+[HttpGet]
+[Authorize(Policy = Permissions.Users.View)]
+public async Task<ActionResult<IReadOnlyList<UserSummaryDto>>> GetAll()
+{
+    // ...
+}
+
+// Múltiplas permissões (qualquer uma)
+[HttpPost("{id}/roles")]
+[Authorize(Policy = Permissions.Users.ManageRoles)]
+public async Task<IActionResult> AddRole(string id, AddRoleRequest request)
+{
+    // ...
+}
+```
+
+### Estrutura do JWT com Permissões
+
+```json
+{
+  "payload": {
+    "sub": "user-guid",
+    "email": "user@example.com",
+    "name": "User Name",
+    "role": ["User"],
+    "permission": [
+      "TodoLists.View",
+      "TodoLists.Create",
+      "Users.View"
+    ],
+    "exp": 1234567890
+  }
+}
+```
+
+### Fluxo de Verificação
+
+```
+Request com JWT
+    │
+    ▼
+┌─────────────────────────────┐
+│ [Authorize] no Controller   │
+└──────┬──────────────────────┘
+       │
+       ▼
+┌─────────────────────────────────────────┐
+│ PermissionAuthorizationHandler          │
+│                                         │
+│ 1. Extrai roles do JWT                  │
+│ 2. Se role == "Administrator" → ALLOW   │
+│ 3. Extrai permissions do JWT            │
+│ 4. Se permission existe → ALLOW         │
+│ 5. Senão → 403 Forbidden                │
+└─────────────────────────────────────────┘
+```
+
+### Endpoints de Gestão de Usuários
+
+| Método | Endpoint | Permissão |
+|--------|----------|-----------|
+| GET | `/api/v1/users` | `Users.View` |
+| GET | `/api/v1/users/{id}` | `Users.View` |
+| POST | `/api/v1/users` | `Users.Create` |
+| PUT | `/api/v1/users/{id}` | `Users.Edit` |
+| DELETE | `/api/v1/users/{id}` | `Users.Delete` |
+| GET | `/api/v1/users/{id}/roles` | `Users.View` |
+| POST | `/api/v1/users/{id}/roles` | `Users.ManageRoles` |
+| DELETE | `/api/v1/users/{id}/roles/{role}` | `Users.ManageRoles` |
+| GET | `/api/v1/users/{id}/permissions` | `Users.View` |
+| POST | `/api/v1/users/{id}/permissions` | `Users.ManagePermissions` |
+| DELETE | `/api/v1/users/{id}/permissions/{perm}` | `Users.ManagePermissions` |
+
+### Validações de Segurança
+
+| Validação | Comportamento |
+|-----------|---------------|
+| Auto-exclusão | Usuário não pode excluir a si mesmo |
+| Último admin | Não pode excluir último usuário com role Administrator |
+| Última role admin | Não pode remover role Administrator do último admin |
+| Role válida | Só aceita roles definidas em `Roles.All` |
+| Permissão válida | Só aceita permissões definidas em `Permissions.All` |
+
+### Arquivos Importantes
+
+| Arquivo | Responsabilidade |
+|---------|------------------|
+| `Application/Common/Authorization/Permissions.cs` | Definição de todas as permissões |
+| `Application/Common/Authorization/Roles.cs` | Definição de roles e permissões padrão |
+| `Application/Common/Interfaces/IUserManagementService.cs` | Interface de gestão de usuários |
+| `Infrastructure/Identity/UserManagementService.cs` | Implementação de gestão de usuários |
+| `Infrastructure/Identity/Authorization/PermissionAuthorizationHandler.cs` | Handler de autorização |
+| `WebApi/Controllers/UsersController.cs` | Endpoints de gestão de usuários |
 
 ---
 

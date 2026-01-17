@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TodoApp.Application.Common.Authorization;
 using TodoApp.Application.Common.Interfaces;
 using TodoApp.Application.Features.Auth.Commands.Login;
 using TodoApp.Application.Features.Auth.Commands.Register;
@@ -23,6 +25,8 @@ public class AuthController(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService) : ControllerBase
 {
+    private const string PermissionClaimType = "permission";
+
     /// <summary>
     /// Registra um novo usuário no sistema
     /// </summary>
@@ -66,8 +70,17 @@ public class AuthController(
             });
         }
 
+        // Assign default User role and permissions to new users
+        await userManager.AddToRoleAsync(user, Roles.User);
+        var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
+        foreach (var permission in defaultPermissions)
+        {
+            await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
+        }
+
         var roles = await userManager.GetRolesAsync(user);
-        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles);
+        var permissions = await GetUserPermissionsAsync(user, roles);
+        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles, permissions);
 
         return Ok(new AuthResponse(
             token,
@@ -111,12 +124,29 @@ public class AuthController(
         }
 
         var roles = await userManager.GetRolesAsync(user);
-        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles);
+        var permissions = await GetUserPermissionsAsync(user, roles);
+        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles, permissions);
 
         return Ok(new AuthResponse(
             token,
             user.Email!,
             user.FullName,
             jwtService.GetExpirationTime()));
+    }
+
+    private async Task<IList<string>> GetUserPermissionsAsync(ApplicationUser user, IList<string> roles)
+    {
+        // Administrator bypasses permission checks, no need to include permissions in token
+        if (roles.Contains(Roles.Administrator))
+        {
+            return [];
+        }
+
+        var claims = await userManager.GetClaimsAsync(user);
+        return claims
+            .Where(c => c.Type == PermissionClaimType)
+            .Select(c => c.Value)
+            .Distinct()
+            .ToList();
     }
 }

@@ -440,6 +440,77 @@ curl http://localhost:5000/metrics
 
 ---
 
+## Autorização (Roles e Permissões)
+
+A API implementa um sistema de autorização baseado em **Roles** e **Permissões** granulares.
+
+### Roles Disponíveis
+
+| Role | Descrição | Bypass de Permissões |
+|------|-----------|----------------------|
+| `Administrator` | Acesso total ao sistema | Sim (todas as permissões implícitas) |
+| `User` | Usuário padrão com permissões limitadas | Não |
+
+### Permissões Disponíveis
+
+| Módulo | Permissão | Descrição |
+|--------|-----------|-----------|
+| **TodoLists** | `TodoLists.View` | Visualizar listas de tarefas |
+| | `TodoLists.Create` | Criar listas de tarefas |
+| | `TodoLists.Edit` | Editar listas de tarefas |
+| | `TodoLists.Delete` | Excluir listas de tarefas |
+| **TodoItems** | `TodoItems.View` | Visualizar itens de tarefa |
+| | `TodoItems.Create` | Criar itens de tarefa |
+| | `TodoItems.Edit` | Editar itens de tarefa |
+| | `TodoItems.Delete` | Excluir itens de tarefa |
+| | `TodoItems.Complete` | Marcar itens como concluídos |
+| **Users** | `Users.View` | Visualizar usuários |
+| | `Users.Create` | Criar usuários |
+| | `Users.Edit` | Editar usuários |
+| | `Users.Delete` | Excluir usuários |
+| | `Users.ManageRoles` | Gerenciar roles dos usuários |
+| | `Users.ManagePermissions` | Gerenciar permissões dos usuários |
+
+### Permissões Padrão por Role
+
+**Administrator:**
+- Bypass completo - todas as permissões são concedidas implicitamente
+
+**User:**
+- Todas as permissões de TodoLists (View, Create, Edit, Delete)
+- Todas as permissões de TodoItems (View, Create, Edit, Delete, Complete)
+- `Users.View` (apenas visualização de usuários)
+
+### Fluxo de Verificação de Permissões
+
+```
+┌─────────────┐
+│  Request    │
+└──────┬──────┘
+       │
+       ▼
+┌─────────────────────────┐
+│ É Administrator?        │
+│ (role check)            │
+└──────┬──────────────────┘
+       │
+   Sim │          Não
+       │            │
+       ▼            ▼
+┌──────────┐  ┌─────────────────────────┐
+│ PERMITIR │  │ Tem permissão no JWT?   │
+└──────────┘  └──────┬──────────────────┘
+                     │
+                 Sim │          Não
+                     │            │
+                     ▼            ▼
+              ┌──────────┐  ┌──────────┐
+              │ PERMITIR │  │ 403      │
+              └──────────┘  └──────────┘
+```
+
+---
+
 ## Autenticação
 
 A API utiliza **JWT Bearer Tokens** para autenticação.
@@ -901,6 +972,91 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 | PUT | `/api/v1/todoitems/{id}` | Atualizar tarefa | Sim |
 | PATCH | `/api/v1/todoitems/{id}/complete` | Marcar como concluída | Sim |
 | DELETE | `/api/v1/todoitems/{id}` | Excluir tarefa | Sim |
+
+### Users Controller
+
+| Método | Endpoint | Descrição | Permissão |
+|--------|----------|-----------|-----------|
+| GET | `/api/v1/users` | Listar todos os usuários | `Users.View` |
+| GET | `/api/v1/users/{id}` | Obter usuário por ID | `Users.View` |
+| POST | `/api/v1/users` | Criar novo usuário | `Users.Create` |
+| PUT | `/api/v1/users/{id}` | Atualizar usuário | `Users.Edit` |
+| DELETE | `/api/v1/users/{id}` | Excluir usuário | `Users.Delete` |
+| GET | `/api/v1/users/{id}/roles` | Listar roles do usuário | `Users.View` |
+| POST | `/api/v1/users/{id}/roles` | Adicionar role ao usuário | `Users.ManageRoles` |
+| DELETE | `/api/v1/users/{id}/roles/{role}` | Remover role do usuário | `Users.ManageRoles` |
+| GET | `/api/v1/users/{id}/permissions` | Listar permissões do usuário | `Users.View` |
+| POST | `/api/v1/users/{id}/permissions` | Adicionar permissão ao usuário | `Users.ManagePermissions` |
+| DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão do usuário | `Users.ManagePermissions` |
+
+#### POST /api/v1/users
+
+**Request:**
+```json
+{
+  "email": "string (required, valid email)",
+  "password": "string (required, min 8 chars)",
+  "fullName": "string (required)"
+}
+```
+
+**Response (201 Created):**
+```json
+{
+  "id": "string",
+  "email": "string",
+  "fullName": "string"
+}
+```
+
+**Erros:**
+- `400 Bad Request` - Email já em uso ou validação falhou
+- `403 Forbidden` - Sem permissão `Users.Create`
+
+#### GET /api/v1/users/{id}
+
+**Response (200 OK):**
+```json
+{
+  "id": "string",
+  "email": "string",
+  "fullName": "string",
+  "roles": ["Administrator", "User"],
+  "permissions": ["TodoLists.View", "TodoLists.Create", ...]
+}
+```
+
+#### POST /api/v1/users/{id}/roles
+
+**Request:**
+```json
+{
+  "roleName": "Administrator"
+}
+```
+
+**Erros:**
+- `400 Bad Request` - Role inválida ou usuário já possui a role
+- `404 Not Found` - Usuário não encontrado
+
+#### POST /api/v1/users/{id}/permissions
+
+**Request:**
+```json
+{
+  "permission": "Users.Create"
+}
+```
+
+**Erros:**
+- `400 Bad Request` - Permissão inválida ou usuário já possui
+- `404 Not Found` - Usuário não encontrado
+
+#### Validações Especiais
+
+- **Não pode excluir a si mesmo**: Tentativa de auto-exclusão retorna 400
+- **Não pode excluir último admin**: Proteção contra remoção do último administrador
+- **Não pode remover role de último admin**: Proteção da role Administrator
 
 #### GET /api/v1/todoitems
 

@@ -30,11 +30,15 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
                 options.UseNpgsql(_dbContainer.GetConnectionString());
             });
 
-            // Ensure database is created and migrated
+            // Ensure database is created, migrated and seeded
             var sp = services.BuildServiceProvider();
             using var scope = sp.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.Database.Migrate();
+
+            // Seed the database with test data
+            var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
+            initializer.SeedAsync().GetAwaiter().GetResult();
         });
     }
 

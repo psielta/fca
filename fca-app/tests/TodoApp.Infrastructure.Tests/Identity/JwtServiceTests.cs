@@ -36,9 +36,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User" };
+        var permissions = new List<string> { "TodoLists.View" };
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         token.Should().NotBeNullOrEmpty();
@@ -54,9 +55,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User", "Admin" };
+        var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -76,9 +78,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User", "Admin", "Manager" };
+        var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -99,9 +102,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string>();
+        var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -119,9 +123,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User" };
+        var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -138,9 +143,10 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User" };
+        var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -157,10 +163,11 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User" };
+        var permissions = new List<string>();
         var beforeGeneration = DateTime.UtcNow;
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles);
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -178,10 +185,11 @@ public class JwtServiceTests
         var email = "test@example.com";
         var fullName = "Test User";
         var roles = new List<string> { "User" };
+        var permissions = new List<string>();
 
         // Act
-        var token1 = _service.GenerateToken(userId, email, fullName, roles);
-        var token2 = _service.GenerateToken(userId, email, fullName, roles);
+        var token1 = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token2 = _service.GenerateToken(userId, email, fullName, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -192,6 +200,51 @@ public class JwtServiceTests
         var jti2 = jwtToken2.Claims.First(c => c.Type == JwtRegisteredClaimNames.Jti).Value;
 
         jti1.Should().NotBe(jti2);
+    }
+
+    [Fact]
+    public void GenerateToken_ShouldContainPermissionClaims()
+    {
+        // Arrange
+        var userId = Guid.NewGuid().ToString();
+        var email = "test@example.com";
+        var fullName = "Test User";
+        var roles = new List<string> { "User" };
+        var permissions = new List<string> { "TodoLists.View", "TodoLists.Create", "TodoItems.View" };
+
+        // Act
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+
+        // Assert
+        var handler = new JwtSecurityTokenHandler();
+        var jwtToken = handler.ReadJwtToken(token);
+
+        var permissionClaims = jwtToken.Claims.Where(c => c.Type == "permission").ToList();
+        permissionClaims.Should().HaveCount(3);
+        permissionClaims.Select(c => c.Value).Should().Contain("TodoLists.View");
+        permissionClaims.Select(c => c.Value).Should().Contain("TodoLists.Create");
+        permissionClaims.Select(c => c.Value).Should().Contain("TodoItems.View");
+    }
+
+    [Fact]
+    public void GenerateToken_WithEmptyPermissions_ShouldNotContainPermissionClaims()
+    {
+        // Arrange
+        var userId = Guid.NewGuid().ToString();
+        var email = "test@example.com";
+        var fullName = "Test User";
+        var roles = new List<string> { "User" };
+        var permissions = new List<string>();
+
+        // Act
+        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+
+        // Assert
+        var handler = new JwtSecurityTokenHandler();
+        var jwtToken = handler.ReadJwtToken(token);
+
+        var permissionClaims = jwtToken.Claims.Where(c => c.Type == "permission").ToList();
+        permissionClaims.Should().BeEmpty();
     }
 
     [Fact]

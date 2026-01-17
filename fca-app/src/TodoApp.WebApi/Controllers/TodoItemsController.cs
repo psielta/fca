@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TodoApp.Application.Common.Authorization;
 using TodoApp.Application.Common.Models;
 using TodoApp.Application.Features.TodoItems.Commands.CompleteTodoItem;
 using TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
@@ -24,6 +25,7 @@ namespace TodoApp.WebApi.Controllers;
 [Authorize]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [EnableRateLimiting(RateLimitingExtensions.AuthenticatedPolicy)]
 public class TodoItemsController(ISender sender) : ControllerBase
 {
@@ -39,7 +41,9 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <returns>Lista paginada de itens de tarefa</returns>
     /// <response code="200">Retorna a lista paginada de itens de tarefa</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     [HttpGet]
+    [Authorize(Policy = Permissions.TodoItems.View)]
     [ProducesResponseType(typeof(PaginatedList<TodoItemDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PaginatedList<TodoItemDto>>> GetAll(
         [FromQuery] Guid todoListId,
@@ -61,8 +65,10 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <returns>Detalhes do item de tarefa</returns>
     /// <response code="200">Retorna o item de tarefa</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     /// <response code="404">Item de tarefa não encontrado</response>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = Permissions.TodoItems.View)]
     [ProducesResponseType(typeof(TodoItemDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TodoItemDetailDto>> GetById(Guid id, CancellationToken ct)
@@ -79,8 +85,10 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <response code="201">Item de tarefa criado com sucesso</response>
     /// <response code="400">Dados de entrada inválidos</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     /// <response code="422">Lista de tarefas referenciada não encontrada</response>
     [HttpPost]
+    [Authorize(Policy = Permissions.TodoItems.Create)]
     [ProducesResponseType(typeof(CreateTodoItemResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
@@ -100,8 +108,10 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <response code="204">Item de tarefa atualizado com sucesso</response>
     /// <response code="400">ID da rota não confere com o corpo da requisição ou dados inválidos</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     /// <response code="404">Item de tarefa não encontrado</response>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = Permissions.TodoItems.Edit)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -129,8 +139,10 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <returns>Sem conteúdo em caso de sucesso</returns>
     /// <response code="204">Item de tarefa marcado como concluído</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     /// <response code="404">Item de tarefa não encontrado</response>
     [HttpPatch("{id:guid}/complete")]
+    [Authorize(Policy = Permissions.TodoItems.Complete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Complete(Guid id, CancellationToken ct)
@@ -147,8 +159,10 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// <returns>Sem conteúdo em caso de sucesso</returns>
     /// <response code="204">Item de tarefa excluído com sucesso</response>
     /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
     /// <response code="404">Item de tarefa não encontrado</response>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Permissions.TodoItems.Delete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)

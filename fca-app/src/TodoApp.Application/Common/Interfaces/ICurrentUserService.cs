@@ -4,4 +4,8 @@ public interface ICurrentUserService
 {
     string? UserId { get; }
     bool IsAuthenticated { get; }
+    IReadOnlyList<string> Permissions { get; }
+    IReadOnlyList<string> Roles { get; }
+    bool HasPermission(string permission);
+    bool IsInRole(string role);
 }

@@ -9,6 +9,7 @@ using TodoApp.Application.Common.Interfaces;
 using TodoApp.Infrastructure.Data;
 using TodoApp.Infrastructure.Data.Interceptors;
 using TodoApp.Infrastructure.Identity;
+using TodoApp.Infrastructure.Identity.Authorization;
 using TodoApp.Infrastructure.Services;
 
 namespace TodoApp.Infrastructure;
@@ -79,13 +80,14 @@ public static class DependencyInjection
                 };
             });
 
-        services.AddAuthorizationBuilder();
+        services.AddPermissionAuthorization();
 
         // Services
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IDateTime, DateTimeService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
 
         return services;
     }

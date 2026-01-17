@@ -15,6 +15,14 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
     protected readonly HttpClient Client;
     protected readonly Faker Faker;
 
+    // Admin credentials (seeded by ApplicationDbContextInitializer)
+    protected const string AdminEmail = "admin@todoapp.com";
+    protected const string AdminPassword = "Admin123!";
+
+    // Default user credentials (seeded by ApplicationDbContextInitializer)
+    protected const string DefaultUserEmail = "user@todoapp.com";
+    protected const string DefaultUserPassword = "User123!";
+
     protected IntegrationTestBase(CustomWebApplicationFactory factory)
     {
         Factory = factory;
@@ -46,6 +54,32 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
 
         var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
         return result!;
+    }
+
+    protected async Task<AuthResponse> LoginAsAdminAsync()
+    {
+        return await LoginUserAsync(AdminEmail, AdminPassword);
+    }
+
+    protected async Task<AuthResponse> LoginAsDefaultUserAsync()
+    {
+        return await LoginUserAsync(DefaultUserEmail, DefaultUserPassword);
+    }
+
+    protected async Task<HttpClient> CreateAdminClientAsync()
+    {
+        var authResponse = await LoginAsAdminAsync();
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authResponse.Token);
+        return client;
+    }
+
+    protected async Task<HttpClient> CreateDefaultUserClientAsync()
+    {
+        var authResponse = await LoginAsDefaultUserAsync();
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authResponse.Token);
+        return client;
     }
 
     protected async Task<HttpClient> CreateAuthenticatedClientAsync(string? email = null, string? password = null)
