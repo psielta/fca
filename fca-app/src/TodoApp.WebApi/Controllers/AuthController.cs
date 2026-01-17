@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using TodoApp.Application.Common.Authorization;
 using TodoApp.Application.Common.Interfaces;
 using TodoApp.Application.Features.Auth.Commands.Login;
@@ -70,12 +72,23 @@ public class AuthController(
             });
         }
 
-        // Assign default User role and permissions to new users
-        await userManager.AddToRoleAsync(user, Roles.User);
-        var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
-        foreach (var permission in defaultPermissions)
+        // Check if this is the first user in the system
+        var isFirstUser = !await userManager.Users.AnyAsync(u => u.Id != user.Id);
+
+        if (isFirstUser)
         {
-            await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
+            // First user gets Administrator role (bypasses all permission checks)
+            await userManager.AddToRoleAsync(user, Roles.Administrator);
+        }
+        else
+        {
+            // Subsequent users get User role with default permissions
+            await userManager.AddToRoleAsync(user, Roles.User);
+            var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
+            foreach (var permission in defaultPermissions)
+            {
+                await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
+            }
         }
 
         var roles = await userManager.GetRolesAsync(user);
@@ -86,7 +99,9 @@ public class AuthController(
             token,
             user.Email!,
             user.FullName,
-            jwtService.GetExpirationTime()));
+            jwtService.GetExpirationTime(),
+            roles.ToList(),
+            permissions.ToList()));
     }
 
     /// <summary>
@@ -131,7 +146,58 @@ public class AuthController(
             token,
             user.Email!,
             user.FullName,
-            jwtService.GetExpirationTime()));
+            jwtService.GetExpirationTime(),
+            roles.ToList(),
+            permissions.ToList()));
+    }
+
+    /// <summary>
+    /// Retorna informações do usuário autenticado
+    /// </summary>
+    /// <returns>Dados do usuário atual</returns>
+    /// <response code="200">Dados do usuário retornados com sucesso</response>
+    /// <response code="401">Usuário não autenticado</response>
+    [HttpGet("me")]
+    [Authorize]
+    [ProducesResponseType(typeof(CurrentUserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<CurrentUserResponse>> GetCurrentUser()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId == null)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Não Autorizado",
+                Detail = "Usuário não autenticado",
+                Status = StatusCodes.Status401Unauthorized
+            });
+        }
+
+        var user = await userManager.FindByIdAsync(userId);
+        if (user == null)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Não Autorizado",
+                Detail = "Usuário não encontrado",
+                Status = StatusCodes.Status401Unauthorized
+            });
+        }
+
+        var roles = await userManager.GetRolesAsync(user);
+        var isAdministrator = roles.Contains(Roles.Administrator);
+        var permissions = isAdministrator
+            ? Permissions.All.ToList()
+            : await GetUserPermissionsAsync(user, roles);
+
+        return Ok(new CurrentUserResponse(
+            user.Id,
+            user.Email!,
+            user.FullName,
+            roles.ToList(),
+            permissions.ToList(),
+            isAdministrator));
     }
 
     private async Task<IList<string>> GetUserPermissionsAsync(ApplicationUser user, IList<string> roles)

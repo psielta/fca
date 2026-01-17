@@ -351,16 +351,25 @@ HTTP Response
 | Método | Endpoint | Descrição | Permissão |
 |--------|----------|-----------|-----------|
 | GET | `/api/v1/users` | Listar usuários | `Users.View` |
+| GET | `/api/v1/users/roles` | Listar roles disponíveis | `Users.View` |
+| GET | `/api/v1/users/permissions` | Listar permissões disponíveis | `Users.View` |
 | GET | `/api/v1/users/{id}` | Obter usuário por ID | `Users.View` |
 | POST | `/api/v1/users` | Criar usuário | `Users.Create` |
 | PUT | `/api/v1/users/{id}` | Atualizar usuário | `Users.Edit` |
 | DELETE | `/api/v1/users/{id}` | Excluir usuário | `Users.Delete` |
-| GET | `/api/v1/users/{id}/roles` | Listar roles | `Users.View` |
+| GET | `/api/v1/users/{id}/roles` | Listar roles do usuário | `Users.View` |
 | POST | `/api/v1/users/{id}/roles` | Adicionar role | `Users.ManageRoles` |
 | DELETE | `/api/v1/users/{id}/roles/{role}` | Remover role | `Users.ManageRoles` |
-| GET | `/api/v1/users/{id}/permissions` | Listar permissões | `Users.View` |
+| GET | `/api/v1/users/{id}/permissions` | Listar permissões do usuário | `Users.View` |
 | POST | `/api/v1/users/{id}/permissions` | Adicionar permissão | `Users.ManagePermissions` |
 | DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão | `Users.ManagePermissions` |
+
+**GET /api/v1/users/roles** - Retorna `["Administrator", "User"]`
+
+**GET /api/v1/users/permissions** - Retorna lista de `PermissionDefinition`:
+```json
+[{"key": "TodoLists.View", "module": "TodoLists", "action": "View", "description": "Visualizar listas"}]
+```
 
 ### Códigos de Erro (RFC 7807)
 
@@ -414,8 +423,9 @@ O sistema implementa autorização baseada em **Roles** e **Permissões** granul
 │                    Sistema de Autorização                    │
 ├─────────────────────────────────────────────────────────────┤
 │  src/TodoApp.Application/Common/Authorization/              │
-│  ├── Permissions.cs      # Definição de permissões          │
-│  └── Roles.cs            # Definição de roles               │
+│  ├── Permissions.cs          # Definição de permissões      │
+│  ├── PermissionDefinition.cs # Record com Key/Module/Action │
+│  └── Roles.cs                # Definição de roles           │
 ├─────────────────────────────────────────────────────────────┤
 │  src/TodoApp.Infrastructure/Identity/                        │
 │  ├── Authorization/                                          │
@@ -428,6 +438,12 @@ O sistema implementa autorização baseada em **Roles** e **Permissões** granul
 │  └── UsersController.cs        # Gestão de usuários         │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+### Primeiro Usuário Registrado
+
+> ⚠️ **IMPORTANTE**: O primeiro usuário a se registrar no sistema automaticamente recebe a role `Administrator`.
+
+Isso permite que o administrador inicial configure o sistema e gerencie outros usuários. Usuários subsequentes recebem a role `User` com permissões padrão.
 
 ### Roles
 
@@ -468,7 +484,24 @@ public static class Permissions
         public const string ManageRoles = "Users.ManageRoles";
         public const string ManagePermissions = "Users.ManagePermissions";
     }
+
+    // Lista de todas as permissões para exposição via API
+    public static IReadOnlyList<PermissionDefinition> AllDefinitions => [...];
 }
+```
+
+### PermissionDefinition
+
+Record para exposição de permissões via API (`GET /api/v1/users/permissions`):
+
+```csharp
+// src/TodoApp.Application/Common/Authorization/PermissionDefinition.cs
+public record PermissionDefinition(
+    string Key,        // "TodoLists.View"
+    string Module,     // "TodoLists"
+    string Action,     // "View"
+    string Description // "Visualizar listas de tarefas"
+);
 ```
 
 ### Permissões Padrão por Role
@@ -875,6 +908,54 @@ dotnet ef migrations list -p src/TodoApp.Infrastructure -s src/TodoApp.WebApi
 
 > ⚠️ **IMPORTANTE**: Esta seção define regras **OBRIGATÓRIAS** de qualidade. Código que não seguir estes padrões **NÃO DEVE** ser aceito.
 
+### 0. Autorização Obrigatória em CRUDs
+
+> ⚠️ **CRÍTICO**: Todo novo CRUD implementado DEVE ter autorização baseada em permissões.
+
+**Passos obrigatórios para criar novo módulo/CRUD:**
+
+1. **Definir Permissões** em `src/TodoApp.Application/Common/Authorization/Permissions.cs`:
+   ```csharp
+   public static class NovoModulo
+   {
+       public const string View = "NovoModulo.View";
+       public const string Create = "NovoModulo.Create";
+       public const string Edit = "NovoModulo.Edit";
+       public const string Delete = "NovoModulo.Delete";
+   }
+   ```
+
+2. **Adicionar em `Permissions.All`** (lista de strings)
+
+3. **Adicionar em `Permissions.AllDefinitions`** (lista de PermissionDefinition com descrições)
+
+4. **Atualizar `Roles.GetDefaultPermissions()`** em `Roles.cs` para role `User`
+
+5. **Proteger cada endpoint** no Controller:
+   ```csharp
+   [HttpGet]
+   [Authorize(Policy = Permissions.NovoModulo.View)]
+   public async Task<ActionResult<IReadOnlyList<Dto>>> GetAll() { ... }
+
+   [HttpPost]
+   [Authorize(Policy = Permissions.NovoModulo.Create)]
+   public async Task<ActionResult<Response>> Create() { ... }
+   ```
+
+6. **Adicionar testes de autorização**:
+   - Teste 401 (sem token)
+   - Teste 403 (token válido, sem permissão)
+   - Teste 200/201 (com permissão correta)
+
+**Arquivos a modificar ao criar novo módulo:**
+
+| Arquivo | Ação |
+|---------|------|
+| `Application/Common/Authorization/Permissions.cs` | Adicionar classe com permissões + atualizar `All` e `AllDefinitions` |
+| `Application/Common/Authorization/Roles.cs` | Atualizar `GetDefaultPermissions()` |
+| `WebApi/Controllers/NovoController.cs` | Usar `[Authorize(Policy = Permissions.X.Y)]` |
+| `IntegrationTests/Controllers/NovoControllerTests.cs` | Adicionar testes de 401/403 |
+
 ### 1. Respostas de Endpoints
 
 #### ❌ PROIBIDO: Retornar tipos primitivos em POST/PUT
@@ -1103,10 +1184,13 @@ Antes de finalizar qualquer modificação, verificar **TODOS** os itens:
 - [ ] Testes de integração para endpoints
 - [ ] Cenários de erro testados (400, 404, 422, etc.)
 
-### Segurança
+### Segurança e Autorização
 - [ ] Sem secrets hardcoded
-- [ ] `[Authorize]` em endpoints protegidos
+- [ ] `[Authorize(Policy = Permissions.X.Y)]` em cada endpoint com permissão específica
 - [ ] Rate limiting aplicado
+- [ ] Permissões definidas em `Permissions.cs` (classe + `All` + `AllDefinitions`)
+- [ ] Permissões padrão atualizadas em `Roles.GetDefaultPermissions()`
+- [ ] Testes de autorização: 401 (sem token) e 403 (sem permissão)
 
 ---
 

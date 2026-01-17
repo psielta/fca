@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using TodoApp.Application.Common.Authorization;
 using TodoApp.Application.Features.Users.Commands.CreateUser;
 using TodoApp.Application.Features.Users.Commands.UpdateUser;
 using TodoApp.Application.Features.Users.Models;
@@ -259,6 +260,75 @@ public class UsersControllerTests : IntegrationTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    #endregion
+
+    #region Available Roles and Permissions Tests
+
+    [Fact]
+    public async Task GetAvailableRoles_WithValidToken_ShouldReturnAllRoles()
+    {
+        // Arrange
+        var client = await CreateAdminClientAsync();
+
+        // Act
+        var response = await client.GetAsync("/api/v1/users/roles");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<List<string>>();
+        result.Should().NotBeNull();
+        result.Should().Contain("Administrator");
+        result.Should().Contain("User");
+        result.Should().BeEquivalentTo(Roles.All);
+    }
+
+    [Fact]
+    public async Task GetAvailableRoles_WithoutToken_ShouldReturn401()
+    {
+        // Act
+        var response = await Client.GetAsync("/api/v1/users/roles");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task GetAvailablePermissions_WithValidToken_ShouldReturnAllPermissions()
+    {
+        // Arrange
+        var client = await CreateAdminClientAsync();
+
+        // Act
+        var response = await client.GetAsync("/api/v1/users/permissions");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<List<PermissionDefinition>>();
+        result.Should().NotBeNull();
+        result.Should().HaveCount(Permissions.AllDefinitions.Count);
+        result.Should().Contain(p => p.Key == "TodoLists.View");
+        result.Should().Contain(p => p.Key == "Users.ManageRoles");
+        result.Should().AllSatisfy(p =>
+        {
+            p.Key.Should().NotBeNullOrEmpty();
+            p.Module.Should().NotBeNullOrEmpty();
+            p.Action.Should().NotBeNullOrEmpty();
+            p.Description.Should().NotBeNullOrEmpty();
+        });
+    }
+
+    [Fact]
+    public async Task GetAvailablePermissions_WithoutToken_ShouldReturn401()
+    {
+        // Act
+        var response = await Client.GetAsync("/api/v1/users/permissions");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     #endregion

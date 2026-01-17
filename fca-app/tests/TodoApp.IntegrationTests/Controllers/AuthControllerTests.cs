@@ -37,6 +37,33 @@ public class AuthControllerTests : IntegrationTestBase
         result.Email.Should().Be(command.Email);
         result.FullName.Should().Be(command.FullName);
         result.ExpiresAt.Should().BeAfter(DateTime.UtcNow);
+        result.TokenType.Should().Be("Bearer");
+    }
+
+    [Fact]
+    public async Task Register_WithValidData_ShouldReturnRolesAndPermissions()
+    {
+        // Arrange
+        var command = new RegisterCommand(
+            Faker.Internet.Email(),
+            "Test@123456",
+            Faker.Name.FullName());
+
+        // Act
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        result.Should().NotBeNull();
+        result!.Roles.Should().NotBeNull();
+        result.Roles.Should().Contain("User");
+        result.Permissions.Should().NotBeNull();
+        result.Permissions.Should().Contain("TodoLists.View");
+        result.Permissions.Should().Contain("TodoLists.Create");
+        result.Permissions.Should().Contain("TodoItems.View");
+        result.Permissions.Should().Contain("TodoItems.Create");
     }
 
     [Fact]
@@ -170,6 +197,34 @@ public class AuthControllerTests : IntegrationTestBase
         result.Should().NotBeNull();
         result!.Token.Should().NotBeNullOrEmpty();
         result.Email.Should().Be(email);
+        result.TokenType.Should().Be("Bearer");
+    }
+
+    [Fact]
+    public async Task Login_WithValidCredentials_ShouldReturnRolesAndPermissions()
+    {
+        // Arrange
+        var email = Faker.Internet.Email();
+        var password = "Test@123456";
+        await RegisterUserAsync(email, password);
+
+        var command = new LoginCommand(email, password);
+
+        // Act
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        result.Should().NotBeNull();
+        result!.Roles.Should().NotBeNull();
+        result.Roles.Should().Contain("User");
+        result.Permissions.Should().NotBeNull();
+        result.Permissions.Should().Contain("TodoLists.View");
+        result.Permissions.Should().Contain("TodoLists.Create");
+        result.Permissions.Should().Contain("TodoItems.View");
+        result.Permissions.Should().Contain("TodoItems.Create");
     }
 
     [Fact]
@@ -225,6 +280,76 @@ public class AuthControllerTests : IntegrationTestBase
 
         // Assert - Empty password fails validation
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    #endregion
+
+    #region GetMe Tests
+
+    [Fact]
+    public async Task GetMe_WithValidToken_ShouldReturnCurrentUser()
+    {
+        // Arrange
+        var email = Faker.Internet.Email();
+        var fullName = Faker.Name.FullName();
+        var authResponse = await RegisterUserAsync(email, fullName: fullName);
+        SetAuthorizationHeader(authResponse.Token);
+
+        // Act
+        var response = await Client.GetAsync("/api/v1/auth/me");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<CurrentUserResponse>();
+        result.Should().NotBeNull();
+        result!.UserId.Should().NotBeNullOrEmpty();
+        result.Email.Should().Be(email);
+        result.FullName.Should().Be(fullName);
+        result.Roles.Should().NotBeNull();
+        result.Roles.Should().Contain("User");
+        result.Permissions.Should().NotBeNull();
+        result.Permissions.Should().Contain("TodoLists.View");
+        result.Permissions.Should().Contain("TodoLists.Create");
+        result.IsAdministrator.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetMe_AsAdmin_ShouldReturnAllPermissionsAndIsAdministratorTrue()
+    {
+        // Arrange
+        var authResponse = await LoginAsAdminAsync();
+        SetAuthorizationHeader(authResponse.Token);
+
+        // Act
+        var response = await Client.GetAsync("/api/v1/auth/me");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<CurrentUserResponse>();
+        result.Should().NotBeNull();
+        result!.Email.Should().Be(AdminEmail);
+        result.Roles.Should().Contain("Administrator");
+        result.IsAdministrator.Should().BeTrue();
+        result.Permissions.Should().NotBeNull();
+        result.Permissions.Should().Contain("TodoLists.View");
+        result.Permissions.Should().Contain("TodoLists.Create");
+        result.Permissions.Should().Contain("Users.ManageRoles");
+        result.Permissions.Should().Contain("Users.ManagePermissions");
+    }
+
+    [Fact]
+    public async Task GetMe_WithoutToken_ShouldReturn401()
+    {
+        // Arrange
+        ClearAuthorizationHeader();
+
+        // Act
+        var response = await Client.GetAsync("/api/v1/auth/me");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     #endregion

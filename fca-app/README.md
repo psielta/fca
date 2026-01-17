@@ -471,6 +471,12 @@ A API implementa um sistema de autorização baseado em **Roles** e **Permissõe
 | | `Users.ManageRoles` | Gerenciar roles dos usuários |
 | | `Users.ManagePermissions` | Gerenciar permissões dos usuários |
 
+### Primeiro Usuário Registrado
+
+Quando a aplicação é iniciada sem usuários cadastrados, o **primeiro usuário a se registrar** automaticamente recebe a role `Administrator`. Isso permite que o administrador inicial configure o sistema e gerencie outros usuários.
+
+Usuários subsequentes recebem a role `User` com as permissões padrão.
+
 ### Permissões Padrão por Role
 
 **Administrator:**
@@ -978,6 +984,8 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 | Método | Endpoint | Descrição | Permissão |
 |--------|----------|-----------|-----------|
 | GET | `/api/v1/users` | Listar todos os usuários | `Users.View` |
+| GET | `/api/v1/users/roles` | Listar roles disponíveis no sistema | `Users.View` |
+| GET | `/api/v1/users/permissions` | Listar permissões disponíveis no sistema | `Users.View` |
 | GET | `/api/v1/users/{id}` | Obter usuário por ID | `Users.View` |
 | POST | `/api/v1/users` | Criar novo usuário | `Users.Create` |
 | PUT | `/api/v1/users/{id}` | Atualizar usuário | `Users.Edit` |
@@ -988,6 +996,37 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 | GET | `/api/v1/users/{id}/permissions` | Listar permissões do usuário | `Users.View` |
 | POST | `/api/v1/users/{id}/permissions` | Adicionar permissão ao usuário | `Users.ManagePermissions` |
 | DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão do usuário | `Users.ManagePermissions` |
+
+#### GET /api/v1/users/roles
+
+Retorna todas as roles disponíveis no sistema.
+
+**Response (200 OK):**
+```json
+["Administrator", "User"]
+```
+
+#### GET /api/v1/users/permissions
+
+Retorna todas as permissões disponíveis no sistema com detalhes.
+
+**Response (200 OK):**
+```json
+[
+  {
+    "key": "TodoLists.View",
+    "module": "TodoLists",
+    "action": "View",
+    "description": "Visualizar listas de tarefas"
+  },
+  {
+    "key": "TodoLists.Create",
+    "module": "TodoLists",
+    "action": "Create",
+    "description": "Criar listas de tarefas"
+  }
+]
+```
 
 #### POST /api/v1/users
 
@@ -1403,6 +1442,35 @@ test(integration): add complete endpoint tests
 | **Status 404** | Usar apenas quando recurso não é encontrado por ID na URL |
 | **Status 422** | Usar para referências inválidas no body (ex: `todoListId` inexistente) |
 | **Documentação** | Todo endpoint deve ter XML comments e `[ProducesResponseType]` |
+| **Autorização** | Todo CRUD deve ter `[Authorize(Policy = Permissions.X.Y)]` com permissão específica |
+
+### Regras de Autorização Obrigatórias
+
+> ⚠️ **CRÍTICO**: Todo novo CRUD implementado DEVE seguir o padrão de autorização baseada em permissões.
+
+1. **Definir Permissões**: Adicionar constantes em `Permissions.cs` para o novo módulo
+2. **Definir Permissões Padrão**: Atualizar `Roles.GetDefaultPermissions()` em `Roles.cs`
+3. **Atualizar AllDefinitions**: Adicionar em `Permissions.AllDefinitions` com descrições
+4. **Proteger Endpoints**: Usar `[Authorize(Policy = Permissions.Modulo.Acao)]` em cada endpoint
+5. **Testar Autorização**: Adicionar testes para verificar 401 (sem token) e 403 (sem permissão)
+
+**Exemplo de estrutura para novo módulo:**
+
+```csharp
+// 1. Em Permissions.cs
+public static class NovoModulo
+{
+    public const string View = "NovoModulo.View";
+    public const string Create = "NovoModulo.Create";
+    public const string Edit = "NovoModulo.Edit";
+    public const string Delete = "NovoModulo.Delete";
+}
+
+// 2. Em Controller
+[HttpGet]
+[Authorize(Policy = Permissions.NovoModulo.View)]
+public async Task<ActionResult<IReadOnlyList<Dto>>> GetAll() { ... }
+```
 
 ### Bibliotecas Obrigatórias
 
@@ -1431,6 +1499,9 @@ test(integration): add complete endpoint tests
 - [ ] Testes unitários adicionados
 - [ ] Testes de integração adicionados
 - [ ] FluentValidation para Commands
+- [ ] Endpoints protegidos com `[Authorize(Policy = Permissions.X.Y)]`
+- [ ] Permissões definidas em `Permissions.cs` e `Permissions.AllDefinitions`
+- [ ] Testes de autorização (401 sem token, 403 sem permissão)
 
 > 📚 Para mais detalhes, consulte o arquivo [AGENT.md](./AGENT.md) na seção "Padrões de Qualidade Obrigatórios".
 

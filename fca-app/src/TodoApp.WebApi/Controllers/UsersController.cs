@@ -49,6 +49,36 @@ public class UsersController(ISender sender) : ControllerBase
     }
 
     /// <summary>
+    /// Lista todas as roles disponíveis no sistema
+    /// </summary>
+    /// <returns>Lista de roles disponíveis</returns>
+    /// <response code="200">Retorna a lista de roles</response>
+    /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
+    [HttpGet("roles")]
+    [Authorize(Policy = Permissions.Users.View)]
+    [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<string>> GetAvailableRoles()
+    {
+        return Ok(Roles.All);
+    }
+
+    /// <summary>
+    /// Lista todas as permissões disponíveis no sistema
+    /// </summary>
+    /// <returns>Lista de permissões disponíveis</returns>
+    /// <response code="200">Retorna a lista de permissões</response>
+    /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
+    [HttpGet("permissions")]
+    [Authorize(Policy = Permissions.Users.View)]
+    [ProducesResponseType(typeof(IReadOnlyList<PermissionDefinition>), StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<PermissionDefinition>> GetAvailablePermissions()
+    {
+        return Ok(Permissions.AllDefinitions);
+    }
+
+    /// <summary>
     /// Obtém um usuário específico pelo ID
     /// </summary>
     /// <param name="id">ID do usuário</param>

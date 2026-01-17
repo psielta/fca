@@ -47,4 +47,23 @@ public static class Permissions
         Users.ManageRoles,
         Users.ManagePermissions
     ];
+
+    public static IReadOnlyList<PermissionDefinition> AllDefinitions =>
+    [
+        new(TodoLists.View, "TodoLists", "View", "Visualizar listas de tarefas"),
+        new(TodoLists.Create, "TodoLists", "Create", "Criar listas de tarefas"),
+        new(TodoLists.Edit, "TodoLists", "Edit", "Editar listas de tarefas"),
+        new(TodoLists.Delete, "TodoLists", "Delete", "Excluir listas de tarefas"),
+        new(TodoItems.View, "TodoItems", "View", "Visualizar tarefas"),
+        new(TodoItems.Create, "TodoItems", "Create", "Criar tarefas"),
+        new(TodoItems.Edit, "TodoItems", "Edit", "Editar tarefas"),
+        new(TodoItems.Delete, "TodoItems", "Delete", "Excluir tarefas"),
+        new(TodoItems.Complete, "TodoItems", "Complete", "Marcar tarefas como concluídas"),
+        new(Users.View, "Users", "View", "Visualizar usuários"),
+        new(Users.Create, "Users", "Create", "Criar usuários"),
+        new(Users.Edit, "Users", "Edit", "Editar usuários"),
+        new(Users.Delete, "Users", "Delete", "Excluir usuários"),
+        new(Users.ManageRoles, "Users", "ManageRoles", "Gerenciar roles de usuários"),
+        new(Users.ManagePermissions, "Users", "ManagePermissions", "Gerenciar permissões de usuários")
+    ];
 }
