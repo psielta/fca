@@ -26,7 +26,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -52,7 +52,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -71,7 +71,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -92,7 +92,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -108,7 +108,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -124,7 +124,7 @@ public class AuthControllerTests : IntegrationTestBase
             Faker.Name.FullName());
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -140,7 +140,7 @@ public class AuthControllerTests : IntegrationTestBase
             "");
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
         // Assert - Registration succeeds with empty FullName (no validation)
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -161,7 +161,7 @@ public class AuthControllerTests : IntegrationTestBase
         var command = new LoginCommand(email, password);
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -179,7 +179,7 @@ public class AuthControllerTests : IntegrationTestBase
         var command = new LoginCommand("nonexistent@example.com", "Test@123456");
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -195,7 +195,7 @@ public class AuthControllerTests : IntegrationTestBase
         var command = new LoginCommand(email, "WrongPassword@123");
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -208,7 +208,7 @@ public class AuthControllerTests : IntegrationTestBase
         var command = new LoginCommand("", "Test@123456");
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
         // Assert - Empty email fails authentication
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -221,7 +221,7 @@ public class AuthControllerTests : IntegrationTestBase
         var command = new LoginCommand(Faker.Internet.Email(), "");
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
         // Assert - Empty password fails authentication
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

@@ -16,7 +16,7 @@ public class TodoListsControllerTests : IntegrationTestBase
     {
     }
 
-    #region GET /api/todolists Tests
+    #region GET /api/v1/todolists Tests
 
     [Fact]
     public async Task GetAll_WithAuth_ShouldReturnPaginatedList()
@@ -27,7 +27,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoListAsync(client, Faker.Lorem.Sentence(3));
 
         // Act
-        var response = await client.GetAsync("/api/todolists");
+        var response = await client.GetAsync("/api/v1/todolists");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -49,7 +49,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         }
 
         // Act
-        var response = await client.GetAsync("/api/todolists?page=1&pageSize=2");
+        var response = await client.GetAsync("/api/v1/todolists?page=1&pageSize=2");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -65,7 +65,7 @@ public class TodoListsControllerTests : IntegrationTestBase
     public async Task GetAll_WithoutAuth_ShouldReturn401()
     {
         // Act
-        var response = await Client.GetAsync("/api/todolists");
+        var response = await Client.GetAsync("/api/v1/todolists");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -82,7 +82,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoListAsync(client2, "User2 List");
 
         // Act
-        var response = await client1.GetAsync("/api/todolists");
+        var response = await client1.GetAsync("/api/v1/todolists");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -94,7 +94,7 @@ public class TodoListsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region GET /api/todolists/{id} Tests
+    #region GET /api/v1/todolists/{id} Tests
 
     [Fact]
     public async Task GetById_WithValidId_ShouldReturnList()
@@ -106,7 +106,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var listId = await TestDataHelper.CreateTodoListAsync(client, title, description);
 
         // Act
-        var response = await client.GetAsync($"/api/todolists/{listId}");
+        var response = await client.GetAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -127,7 +127,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var invalidId = Guid.NewGuid();
 
         // Act
-        var response = await client.GetAsync($"/api/todolists/{invalidId}");
+        var response = await client.GetAsync($"/api/v1/todolists/{invalidId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -143,7 +143,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var listId = await TestDataHelper.CreateTodoListAsync(client1, "User1 List");
 
         // Act
-        var response = await client2.GetAsync($"/api/todolists/{listId}");
+        var response = await client2.GetAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -151,7 +151,7 @@ public class TodoListsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region POST /api/todolists Tests
+    #region POST /api/v1/todolists Tests
 
     [Fact]
     public async Task Create_WithValidData_ShouldReturn201()
@@ -163,7 +163,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             Faker.Lorem.Paragraph());
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todolists", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -183,7 +183,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             null);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todolists", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -201,7 +201,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             Faker.Lorem.Paragraph());
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todolists", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -216,7 +216,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             null);
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todolists", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/todolists", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -224,7 +224,7 @@ public class TodoListsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region PUT /api/todolists/{id} Tests
+    #region PUT /api/v1/todolists/{id} Tests
 
     [Fact]
     public async Task Update_WithValidData_ShouldReturn204()
@@ -239,13 +239,13 @@ public class TodoListsControllerTests : IntegrationTestBase
             "Updated Description");
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todolists/{listId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todolists/{listId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         // Verify update
-        var getResponse = await client.GetAsync($"/api/todolists/{listId}");
+        var getResponse = await client.GetAsync($"/api/v1/todolists/{listId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoListDetailDto>();
         result!.Title.Should().Be("Updated Title");
         result.Description.Should().Be("Updated Description");
@@ -264,7 +264,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             null);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todolists/{invalidId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todolists/{invalidId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -283,7 +283,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             null);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todolists/{listId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todolists/{listId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -304,7 +304,7 @@ public class TodoListsControllerTests : IntegrationTestBase
             null);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todolists/{listId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todolists/{listId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -312,7 +312,7 @@ public class TodoListsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region DELETE /api/todolists/{id} Tests
+    #region DELETE /api/v1/todolists/{id} Tests
 
     [Fact]
     public async Task Delete_WithValidId_ShouldReturn204()
@@ -322,13 +322,13 @@ public class TodoListsControllerTests : IntegrationTestBase
         var listId = await TestDataHelper.CreateTodoListAsync(client, "List to Delete");
 
         // Act
-        var response = await client.DeleteAsync($"/api/todolists/{listId}");
+        var response = await client.DeleteAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         // Verify deletion
-        var getResponse = await client.GetAsync($"/api/todolists/{listId}");
+        var getResponse = await client.GetAsync($"/api/v1/todolists/{listId}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -340,7 +340,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var invalidId = Guid.NewGuid();
 
         // Act
-        var response = await client.DeleteAsync($"/api/todolists/{invalidId}");
+        var response = await client.DeleteAsync($"/api/v1/todolists/{invalidId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -356,7 +356,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var listId = await TestDataHelper.CreateTodoListAsync(client1, "User1 List");
 
         // Act
-        var response = await client2.DeleteAsync($"/api/todolists/{listId}");
+        var response = await client2.DeleteAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -370,7 +370,7 @@ public class TodoListsControllerTests : IntegrationTestBase
         var listId = await TestDataHelper.CreateTodoListAsync(authenticatedClient, "List");
 
         // Act
-        var response = await Client.DeleteAsync($"/api/todolists/{listId}");
+        var response = await Client.DeleteAsync($"/api/v1/todolists/{listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

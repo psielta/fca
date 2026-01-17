@@ -17,7 +17,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
     {
     }
 
-    #region GET /api/todoitems Tests
+    #region GET /api/v1/todoitems Tests
 
     [Fact]
     public async Task GetAll_WithTodoListId_ShouldReturnItems()
@@ -29,7 +29,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoItemAsync(client, listId, "Task 2");
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems?todoListId={listId}");
+        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -49,10 +49,10 @@ public class TodoItemsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoItemAsync(client, listId, "Task 2");
 
         // Complete one item
-        await client.PatchAsync($"/api/todoitems/{itemId1}/complete", null);
+        await client.PatchAsync($"/api/v1/todoitems/{itemId1}/complete", null);
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems?todoListId={listId}&isCompleted=true");
+        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}&isCompleted=true");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -74,7 +74,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoItemAsync(client, listId, "Critical Task", priority: TodoPriority.Critical);
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems?todoListId={listId}&priority=2"); // High = 2
+        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}&priority=2"); // High = 2
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -97,7 +97,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         }
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems?todoListId={listId}&page=1&pageSize=2");
+        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}&page=1&pageSize=2");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -113,7 +113,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
     public async Task GetAll_WithoutAuth_ShouldReturn401()
     {
         // Act
-        var response = await Client.GetAsync($"/api/todoitems?todoListId={Guid.NewGuid()}");
+        var response = await Client.GetAsync($"/api/v1/todoitems?todoListId={Guid.NewGuid()}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -121,7 +121,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region GET /api/todoitems/{id} Tests
+    #region GET /api/v1/todoitems/{id} Tests
 
     [Fact]
     public async Task GetById_WithValidId_ShouldReturnItem()
@@ -134,7 +134,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, title, description, priority: TodoPriority.High);
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems/{itemId}");
+        var response = await client.GetAsync($"/api/v1/todoitems/{itemId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -157,7 +157,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var invalidId = Guid.NewGuid();
 
         // Act
-        var response = await client.GetAsync($"/api/todoitems/{invalidId}");
+        var response = await client.GetAsync($"/api/v1/todoitems/{invalidId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -165,7 +165,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region POST /api/todoitems Tests
+    #region POST /api/v1/todoitems Tests
 
     [Fact]
     public async Task Create_WithValidData_ShouldReturn201()
@@ -182,7 +182,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.High);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todoitems", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -206,7 +206,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Medium);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todoitems", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
         response.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.NotFound);
@@ -229,7 +229,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Medium);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todoitems", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -254,13 +254,13 @@ public class TodoItemsControllerTests : IntegrationTestBase
             priority);
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/todoitems", command);
+        var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var itemId = await response.Content.ReadFromJsonAsync<Guid>();
-        var getResponse = await client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDetailDto>();
         result!.Priority.Should().Be(priority);
     }
@@ -277,7 +277,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Medium);
 
         // Act
-        var response = await Client.PostAsJsonAsync("/api/todoitems", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -285,7 +285,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region PUT /api/todoitems/{id} Tests
+    #region PUT /api/v1/todoitems/{id} Tests
 
     [Fact]
     public async Task Update_WithValidData_ShouldReturn204()
@@ -303,13 +303,13 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Critical);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todoitems/{itemId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todoitems/{itemId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         // Verify update
-        var getResponse = await client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDetailDto>();
         result!.Title.Should().Be("Updated Title");
         result.Description.Should().Be("Updated Description");
@@ -331,7 +331,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Medium);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todoitems/{invalidId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todoitems/{invalidId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -353,7 +353,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
             TodoPriority.Medium);
 
         // Act
-        var response = await client.PutAsJsonAsync($"/api/todoitems/{itemId}", command);
+        var response = await client.PutAsJsonAsync($"/api/v1/todoitems/{itemId}", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -361,7 +361,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region PATCH /api/todoitems/{id}/complete Tests
+    #region PATCH /api/v1/todoitems/{id}/complete Tests
 
     [Fact]
     public async Task Complete_WithValidId_ShouldReturn204()
@@ -372,13 +372,13 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task to Complete");
 
         // Act
-        var response = await client.PatchAsync($"/api/todoitems/{itemId}/complete", null);
+        var response = await client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         // Verify completion
-        var getResponse = await client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDetailDto>();
         result!.IsCompleted.Should().BeTrue();
         result.CompletedAt.Should().NotBeNull();
@@ -393,10 +393,10 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task");
 
         // Complete first time
-        await client.PatchAsync($"/api/todoitems/{itemId}/complete", null);
+        await client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
 
         // Act - Complete second time
-        var response = await client.PatchAsync($"/api/todoitems/{itemId}/complete", null);
+        var response = await client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -410,7 +410,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var invalidId = Guid.NewGuid();
 
         // Act
-        var response = await client.PatchAsync($"/api/todoitems/{invalidId}/complete", null);
+        var response = await client.PatchAsync($"/api/v1/todoitems/{invalidId}/complete", null);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -418,7 +418,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
-    #region DELETE /api/todoitems/{id} Tests
+    #region DELETE /api/v1/todoitems/{id} Tests
 
     [Fact]
     public async Task Delete_WithValidId_ShouldReturn204()
@@ -429,13 +429,13 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task to Delete");
 
         // Act
-        var response = await client.DeleteAsync($"/api/todoitems/{itemId}");
+        var response = await client.DeleteAsync($"/api/v1/todoitems/{itemId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         // Verify deletion
-        var getResponse = await client.GetAsync($"/api/todoitems/{itemId}");
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -447,7 +447,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var invalidId = Guid.NewGuid();
 
         // Act
-        var response = await client.DeleteAsync($"/api/todoitems/{invalidId}");
+        var response = await client.DeleteAsync($"/api/v1/todoitems/{invalidId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -463,10 +463,10 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId2 = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task 2");
 
         // Act
-        await client.DeleteAsync($"/api/todoitems/{itemId1}");
+        await client.DeleteAsync($"/api/v1/todoitems/{itemId1}");
 
         // Assert - other item still exists
-        var getResponse = await client.GetAsync($"/api/todoitems/{itemId2}");
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId2}");
         getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -479,7 +479,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var itemId = await TestDataHelper.CreateTodoItemAsync(authenticatedClient, listId, "Task");
 
         // Act
-        var response = await Client.DeleteAsync($"/api/todoitems/{itemId}");
+        var response = await Client.DeleteAsync($"/api/v1/todoitems/{itemId}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

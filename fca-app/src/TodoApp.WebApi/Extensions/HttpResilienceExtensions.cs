@@ -20,7 +20,7 @@ public static class HttpResilienceExtensions
 
                 // Circuit breaker
                 options.CircuitBreaker.FailureRatio = 0.5;
-                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
                 options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(30);
 
                 // Timeout per attempt

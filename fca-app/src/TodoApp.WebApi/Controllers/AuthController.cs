@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,7 +15,8 @@ namespace TodoApp.WebApi.Controllers;
 /// Controller responsável pela autenticação de usuários
 /// </summary>
 [ApiController]
-[Route("api/[controller]")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/[controller]")]
 [Produces("application/json")]
 [EnableRateLimiting(RateLimitingExtensions.AnonymousPolicy)]
 public class AuthController(

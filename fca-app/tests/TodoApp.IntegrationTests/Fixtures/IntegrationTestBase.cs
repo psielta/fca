@@ -30,7 +30,7 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
 
         var command = new RegisterCommand(email, password, fullName);
 
-        var response = await Client.PostAsJsonAsync("/api/auth/register", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
@@ -41,7 +41,7 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
     {
         var command = new LoginCommand(email, password);
 
-        var response = await Client.PostAsJsonAsync("/api/auth/login", command);
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
