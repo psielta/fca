@@ -13,14 +13,14 @@ namespace TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
 /// <param name="DueDate">Data de vencimento (opcional, deve ser futura)</param>
 /// <param name="Priority">Prioridade do item (Low=0, Medium=1, High=2, Critical=3)</param>
 public record CreateTodoItemCommand(
-    [property: Required]
+    [Required]
     Guid TodoListId,
 
-    [property: Required]
-    [property: MaxLength(200)]
+    [Required]
+    [MaxLength(200)]
     string Title,
 
-    [property: MaxLength(1000)]
+    [MaxLength(1000)]
     string? Description,
 
     DateTime? DueDate,

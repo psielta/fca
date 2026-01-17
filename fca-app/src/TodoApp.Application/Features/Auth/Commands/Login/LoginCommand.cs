@@ -10,9 +10,9 @@ namespace TodoApp.Application.Features.Auth.Commands.Login;
 /// <param name="Email">Email do usuário</param>
 /// <param name="Password">Senha do usuário</param>
 public record LoginCommand(
-    [property: Required]
-    [property: EmailAddress]
+    [Required]
+    [EmailAddress]
     string Email,
 
-    [property: Required]
+    [Required]
     string Password) : IRequest<AuthResponse>;

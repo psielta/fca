@@ -8,9 +8,15 @@ namespace TodoApp.WebApi.Filters;
 public class ApiExceptionFilterAttribute : ExceptionFilterAttribute
 {
     private readonly IDictionary<Type, Action<ExceptionContext>> _exceptionHandlers;
+    private readonly ILogger<ApiExceptionFilterAttribute> _logger;
+    private readonly IHostEnvironment _environment;
 
-    public ApiExceptionFilterAttribute()
+    public ApiExceptionFilterAttribute(
+        ILogger<ApiExceptionFilterAttribute> logger,
+        IHostEnvironment environment)
     {
+        _logger = logger;
+        _environment = environment;
         _exceptionHandlers = new Dictionary<Type, Action<ExceptionContext>>
         {
             { typeof(ValidationException), HandleValidationException },
@@ -91,13 +97,17 @@ public class ApiExceptionFilterAttribute : ExceptionFilterAttribute
         context.ExceptionHandled = true;
     }
 
-    private static void HandleUnknownException(ExceptionContext context)
+    private void HandleUnknownException(ExceptionContext context)
     {
+        _logger.LogError(context.Exception, "Unhandled exception occurred");
+
         var details = new ProblemDetails
         {
             Type = "https://tools.ietf.org/html/rfc7231#section-6.6.1",
             Title = "Internal Server Error",
-            Detail = "An error occurred while processing your request."
+            Detail = _environment.IsDevelopment()
+                ? context.Exception.ToString()
+                : "An error occurred while processing your request."
         };
 
         context.Result = new ObjectResult(details)

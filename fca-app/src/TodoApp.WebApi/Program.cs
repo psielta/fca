@@ -35,8 +35,9 @@ builder.Services.AddResilientHttpClients(builder.Configuration);
 // API Versioning
 builder.Services.AddApiVersioningConfiguration(builder.Configuration);
 
+builder.Services.AddScoped<ApiExceptionFilterAttribute>();
 builder.Services.AddControllers(options =>
-    options.Filters.Add<ApiExceptionFilterAttribute>());
+    options.Filters.AddService<ApiExceptionFilterAttribute>());
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
@@ -68,6 +69,7 @@ app.UseRateLimitingConfiguration();
 
 if (app.Environment.IsDevelopment())
 {
+    app.UseDeveloperExceptionPage();
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {

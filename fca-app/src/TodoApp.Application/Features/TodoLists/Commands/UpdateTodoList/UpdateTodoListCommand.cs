@@ -10,12 +10,12 @@ namespace TodoApp.Application.Features.TodoLists.Commands.UpdateTodoList;
 /// <param name="Title">Novo título da lista (obrigatório, máximo 200 caracteres)</param>
 /// <param name="Description">Nova descrição da lista (opcional, máximo 1000 caracteres)</param>
 public record UpdateTodoListCommand(
-    [property: Required]
+    [Required]
     Guid Id,
 
-    [property: Required]
-    [property: MaxLength(200)]
+    [Required]
+    [MaxLength(200)]
     string Title,
 
-    [property: MaxLength(1000)]
+    [MaxLength(1000)]
     string? Description) : IRequest;
