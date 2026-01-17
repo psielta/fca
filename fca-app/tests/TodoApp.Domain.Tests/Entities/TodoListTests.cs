@@ -108,4 +108,79 @@ public class TodoListTests
         todoList.Items.Should().ContainSingle();
         todoList.Items.Should().Contain(item);
     }
+
+    [Fact]
+    public void Create_ShouldTrimWhitespaceFromTitle()
+    {
+        // Arrange
+        var titleWithWhitespace = "   My Title   ";
+        var userId = Guid.NewGuid().ToString();
+
+        // Act
+        var todoList = TodoList.Create(titleWithWhitespace, null, userId);
+
+        // Assert
+        todoList.Title.Should().Be("My Title");
+    }
+
+    [Fact]
+    public void Create_ShouldTrimWhitespaceFromDescription()
+    {
+        // Arrange
+        var title = _faker.Lorem.Sentence(3);
+        var descriptionWithWhitespace = "   My Description   ";
+        var userId = Guid.NewGuid().ToString();
+
+        // Act
+        var todoList = TodoList.Create(title, descriptionWithWhitespace, userId);
+
+        // Assert
+        todoList.Description.Should().Be("My Description");
+    }
+
+    [Fact]
+    public void Update_ShouldTrimWhitespaceFromTitle()
+    {
+        // Arrange
+        var todoList = TodoList.Create("Original", null, Guid.NewGuid().ToString());
+        var newTitleWithWhitespace = "   Updated Title   ";
+
+        // Act
+        todoList.Update(newTitleWithWhitespace, null);
+
+        // Assert
+        todoList.Title.Should().Be("Updated Title");
+    }
+
+    [Fact]
+    public void Update_CanSetDescriptionToNull()
+    {
+        // Arrange
+        var todoList = TodoList.Create("Title", "Original Description", Guid.NewGuid().ToString());
+
+        // Act
+        todoList.Update("Title", null);
+
+        // Assert
+        todoList.Description.Should().BeNull();
+    }
+
+    [Fact]
+    public void AddItem_MultipleTimes_ShouldAddAllItems()
+    {
+        // Arrange
+        var todoList = TodoList.Create("My List", null, Guid.NewGuid().ToString());
+        var item1 = TodoItem.Create("Task 1", null, null, TodoPriority.Low, todoList.Id);
+        var item2 = TodoItem.Create("Task 2", null, null, TodoPriority.Medium, todoList.Id);
+        var item3 = TodoItem.Create("Task 3", null, null, TodoPriority.High, todoList.Id);
+
+        // Act
+        todoList.AddItem(item1);
+        todoList.AddItem(item2);
+        todoList.AddItem(item3);
+
+        // Assert
+        todoList.Items.Should().HaveCount(3);
+        todoList.Items.Should().Contain(new[] { item1, item2, item3 });
+    }
 }

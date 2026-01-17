@@ -128,4 +128,89 @@ public class TodoItemTests
         // Assert
         item.Priority.Should().Be(priority);
     }
+
+    [Fact]
+    public void Create_ShouldTrimWhitespaceFromTitle()
+    {
+        // Arrange
+        var titleWithWhitespace = "   My Task   ";
+
+        // Act
+        var item = TodoItem.Create(titleWithWhitespace, null, null, TodoPriority.Low, Guid.NewGuid());
+
+        // Assert
+        item.Title.Should().Be("My Task");
+    }
+
+    [Fact]
+    public void Create_ShouldTrimWhitespaceFromDescription()
+    {
+        // Arrange
+        var descriptionWithWhitespace = "   My Description   ";
+
+        // Act
+        var item = TodoItem.Create("Task", descriptionWithWhitespace, null, TodoPriority.Low, Guid.NewGuid());
+
+        // Assert
+        item.Description.Should().Be("My Description");
+    }
+
+    [Fact]
+    public void Update_ShouldPreserveIsCompletedStatus()
+    {
+        // Arrange
+        var item = TodoItem.Create("Task", null, null, TodoPriority.Low, Guid.NewGuid());
+        item.Complete();
+        var isCompletedBefore = item.IsCompleted;
+
+        // Act
+        item.Update("Updated Task", "New Description", DateTime.UtcNow.AddDays(7), TodoPriority.High);
+
+        // Assert
+        item.IsCompleted.Should().Be(isCompletedBefore);
+        item.IsCompleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Update_ShouldPreserveCompletedAt()
+    {
+        // Arrange
+        var item = TodoItem.Create("Task", null, null, TodoPriority.Low, Guid.NewGuid());
+        item.Complete();
+        var completedAtBefore = item.CompletedAt;
+
+        // Act
+        item.Update("Updated Task", "New Description", DateTime.UtcNow.AddDays(7), TodoPriority.High);
+
+        // Assert
+        item.CompletedAt.Should().Be(completedAtBefore);
+        item.CompletedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Update_CanSetDescriptionToNull()
+    {
+        // Arrange
+        var item = TodoItem.Create("Task", "Original Description", null, TodoPriority.Low, Guid.NewGuid());
+
+        // Act
+        item.Update("Task", null, null, TodoPriority.Low);
+
+        // Assert
+        item.Description.Should().BeNull();
+    }
+
+    [Fact]
+    public void Uncomplete_WhenNotCompleted_ShouldRemainNotCompleted()
+    {
+        // Arrange
+        var item = TodoItem.Create("Task", null, null, TodoPriority.Low, Guid.NewGuid());
+
+        // Act
+        item.Uncomplete();
+
+        // Assert
+        item.IsCompleted.Should().BeFalse();
+        item.CompletedAt.Should().BeNull();
+    }
 }
