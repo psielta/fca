@@ -11,9 +11,25 @@ public static class RateLimitingExtensions
     public static IServiceCollection AddRateLimitingConfiguration(
         this IServiceCollection services, IConfiguration configuration)
     {
+        var enableRateLimiting = configuration.GetValue("RateLimiting:EnableRateLimiting", true);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            // Disable rate limiting when configured (e.g., for testing)
+            if (!enableRateLimiting)
+            {
+                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
+                    RateLimitPartition.GetNoLimiter("disabled"));
+
+                // Still register policies (with no-op limiters) to avoid "policy not found" errors
+                options.AddPolicy(AuthenticatedPolicy, _ =>
+                    RateLimitPartition.GetNoLimiter<string>("disabled"));
+                options.AddPolicy(AnonymousPolicy, _ =>
+                    RateLimitPartition.GetNoLimiter<string>("disabled"));
+                return;
+            }
             options.OnRejected = async (context, ct) =>
             {
                 context.HttpContext.Response.Headers.RetryAfter = "60";

@@ -36,8 +36,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.Database.Migrate();
         });
-
-        builder.UseEnvironment("Testing");
     }
 
     public async Task InitializeAsync()
