@@ -8,7 +8,6 @@ using TodoApp.Infrastructure;
 using TodoApp.Infrastructure.Data;
 using TodoApp.WebApi.Configuration;
 using TodoApp.WebApi.Extensions;
-using TodoApp.WebApi.Filters;
 using TodoApp.WebApi.Middleware;
 using TodoApp.WebApi.Services;
 
@@ -35,9 +34,7 @@ builder.Services.AddResilientHttpClients(builder.Configuration);
 // API Versioning
 builder.Services.AddApiVersioningConfiguration(builder.Configuration);
 
-builder.Services.AddScoped<ApiExceptionFilterAttribute>();
-builder.Services.AddControllers(options =>
-    options.Filters.AddService<ApiExceptionFilterAttribute>());
+builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
@@ -63,13 +60,13 @@ using (var scope = app.Services.CreateScope())
 
 // Pipeline
 app.UseCorrelationId();
+app.UseGlobalExceptionHandler();
 app.UseHealthChecksConfiguration();
 app.UseOpenTelemetryConfiguration();
 app.UseRateLimitingConfiguration();
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseDeveloperExceptionPage();
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
