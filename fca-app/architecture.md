@@ -3371,3 +3371,145 @@ public class TodoListsController : ControllerBase
 | PUT | /api/v1/todoitems/{id} | Atualizar item | Sim |
 | PATCH | /api/v1/todoitems/{id}/complete | Completar item | Sim |
 | DELETE | /api/v1/todoitems/{id} | Deletar item | Sim |
+
+---
+
+## Observabilidade
+
+### Arquitetura de Observabilidade
+
+```
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Grafana   │────▶│ Prometheus  │────▶│  TodoApp    │
+│  :3000      │     │   :9090     │     │   :5000     │
+└─────────────┘     └─────────────┘     └──────┬──────┘
+                                               │
+                    ┌─────────────┐             │
+                    │     Seq     │◀────────────┘
+                    │   :8081     │     Logs via Serilog
+                    └─────────────┘
+```
+
+### Fluxo de Observabilidade
+
+```
+HTTP Request
+    │
+    ▼
+┌───────────────────────────────────────────────────┐
+│           CorrelationIdMiddleware                  │
+│  • Extrai ou gera X-Correlation-Id                │
+│  • Adiciona ao HttpContext.Items                  │
+│  • Push para LogContext (Serilog)                 │
+└───────────────────────────────────────────────────┘
+    │
+    ▼
+┌───────────────────────────────────────────────────┐
+│              Health Checks                         │
+│  • /health → Liveness (self check)                │
+│  • /ready  → Readiness (PostgreSQL check)         │
+└───────────────────────────────────────────────────┘
+    │
+    ▼
+┌───────────────────────────────────────────────────┐
+│           OpenTelemetry                            │
+│  • /metrics → Prometheus exporter                 │
+│  • ASP.NET Core instrumentation                   │
+│  • EF Core instrumentation                        │
+│  • Runtime instrumentation                        │
+└───────────────────────────────────────────────────┘
+    │
+    ▼
+┌───────────────────────────────────────────────────┐
+│         Serilog Request Logging                    │
+│  • Enriquece com CorrelationId                    │
+│  • Adiciona RequestHost, UserAgent                │
+│  • Ajusta LogLevel por status code                │
+└───────────────────────────────────────────────────┘
+    │
+    ▼
+Controller → MediatR Pipeline → Handler → Response
+```
+
+### Componentes de Observabilidade
+
+#### 1. CorrelationIdMiddleware
+
+Localização: `src/TodoApp.WebApi/Middleware/CorrelationIdMiddleware.cs`
+
+```csharp
+// Extrai do header ou gera novo
+var correlationId = context.Request.Headers["X-Correlation-Id"].FirstOrDefault()
+                   ?? Guid.NewGuid().ToString("N");
+
+// Adiciona à resposta
+context.Response.Headers.TryAdd("X-Correlation-Id", correlationId);
+
+// Disponibiliza via HttpContext.Items
+context.Items["CorrelationId"] = correlationId;
+
+// Push para LogContext do Serilog
+using (LogContext.PushProperty("CorrelationId", correlationId))
+{
+    await next(context);
+}
+```
+
+#### 2. SerilogExtensions
+
+Localização: `src/TodoApp.WebApi/Extensions/SerilogExtensions.cs`
+
+Configuração:
+- Enriquecedores: MachineName, ThreadId, FromLogContext
+- Sinks: Console (texto legível em dev, JSON em prod), Seq
+- Request logging com enriquecimento customizado
+- Ajuste dinâmico de LogLevel por status code
+
+#### 3. HealthCheckExtensions
+
+Localização: `src/TodoApp.WebApi/Extensions/HealthCheckExtensions.cs`
+
+Endpoints:
+- `/health` - Liveness probe (tag: `live`)
+- `/ready` - Readiness probe (tags: `ready`, `db`)
+
+Checks implementados:
+- `self` - Verifica se a aplicação está respondendo
+- `postgresql` - Verifica conexão com o banco de dados
+
+#### 4. OpenTelemetryExtensions
+
+Localização: `src/TodoApp.WebApi/Extensions/OpenTelemetryExtensions.cs`
+
+Métricas:
+- ASP.NET Core instrumentation
+- HTTP Client instrumentation
+- Runtime instrumentation (.NET CLR)
+- Custom meters (TodoApp.Api)
+
+Tracing:
+- ASP.NET Core (com filtro para health checks)
+- HTTP Client
+- Entity Framework Core
+
+#### 5. ApiMetrics
+
+Localização: `src/TodoApp.WebApi/Services/ApiMetrics.cs`
+
+Métricas de negócio:
+- `todoapp.todos.created` - Counter de todos criados
+- `todoapp.todos.completed` - Counter de todos completados
+- `todoapp.users.registered` - Counter de usuários registrados
+- `todoapp.request.duration` - Histogram de duração de requests
+
+### Pipeline Order no Program.cs
+
+```csharp
+app.UseCorrelationId();           // 1. Captura correlation ID
+app.UseHealthChecksConfiguration(); // 2. Health checks (antes de auth)
+app.UseOpenTelemetryConfiguration(); // 3. Metrics endpoint
+app.UseSerilogRequestLoggingWithCorrelation(); // 4. Request logging
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+```
