@@ -14,4 +14,4 @@ public record CreateTodoListCommand(
     string Title,
 
     [MaxLength(1000)]
-    string? Description) : IRequest<Guid>;
+    string? Description) : IRequest<CreateTodoListResponse>;

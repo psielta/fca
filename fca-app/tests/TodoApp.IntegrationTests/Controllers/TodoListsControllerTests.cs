@@ -158,9 +158,9 @@ public class TodoListsControllerTests : IntegrationTestBase
     {
         // Arrange
         var client = await CreateAuthenticatedClientAsync();
-        var command = new CreateTodoListCommand(
-            Faker.Lorem.Sentence(3),
-            Faker.Lorem.Paragraph());
+        var title = Faker.Lorem.Sentence(3);
+        var description = Faker.Lorem.Paragraph();
+        var command = new CreateTodoListCommand(title, description);
 
         // Act
         var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
@@ -169,8 +169,11 @@ public class TodoListsControllerTests : IntegrationTestBase
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         response.Headers.Location.Should().NotBeNull();
 
-        var id = await response.Content.ReadFromJsonAsync<Guid>();
-        id.Should().NotBeEmpty();
+        var result = await response.Content.ReadFromJsonAsync<CreateTodoListResponse>();
+        result.Should().NotBeNull();
+        result!.Id.Should().NotBeEmpty();
+        result.Title.Should().Be(title);
+        result.Description.Should().Be(description);
     }
 
     [Fact]

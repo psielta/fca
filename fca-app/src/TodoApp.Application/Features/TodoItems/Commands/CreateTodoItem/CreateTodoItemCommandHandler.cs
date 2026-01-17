@@ -9,13 +9,13 @@ namespace TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
 public class CreateTodoItemCommandHandler(
     IApplicationDbContext context,
     ICurrentUserService currentUser)
-    : IRequestHandler<CreateTodoItemCommand, Guid>
+    : IRequestHandler<CreateTodoItemCommand, CreateTodoItemResponse>
 {
-    public async Task<Guid> Handle(CreateTodoItemCommand request, CancellationToken ct)
+    public async Task<CreateTodoItemResponse> Handle(CreateTodoItemCommand request, CancellationToken ct)
     {
         var todoList = await context.TodoLists
             .FirstOrDefaultAsync(x => x.Id == request.TodoListId && x.UserId == currentUser.UserId, ct)
-            ?? throw new NotFoundException(nameof(TodoList), request.TodoListId);
+            ?? throw new InvalidReferenceException(nameof(TodoList), request.TodoListId);
 
         var item = TodoItem.Create(
             request.Title,
@@ -27,6 +27,13 @@ public class CreateTodoItemCommandHandler(
         context.TodoItems.Add(item);
         await context.SaveChangesAsync(ct);
 
-        return item.Id;
+        return new CreateTodoItemResponse(
+            item.Id,
+            item.Title,
+            item.Description,
+            item.DueDate,
+            item.Priority,
+            item.IsCompleted,
+            item.CreatedAt);
     }
 }

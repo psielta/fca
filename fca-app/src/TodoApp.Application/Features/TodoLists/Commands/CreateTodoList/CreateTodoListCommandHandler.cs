@@ -7,9 +7,9 @@ namespace TodoApp.Application.Features.TodoLists.Commands.CreateTodoList;
 public class CreateTodoListCommandHandler(
     IApplicationDbContext context,
     ICurrentUserService currentUser)
-    : IRequestHandler<CreateTodoListCommand, Guid>
+    : IRequestHandler<CreateTodoListCommand, CreateTodoListResponse>
 {
-    public async Task<Guid> Handle(CreateTodoListCommand request, CancellationToken ct)
+    public async Task<CreateTodoListResponse> Handle(CreateTodoListCommand request, CancellationToken ct)
     {
         var todoList = TodoList.Create(
             request.Title,
@@ -19,6 +19,10 @@ public class CreateTodoListCommandHandler(
         context.TodoLists.Add(todoList);
         await context.SaveChangesAsync(ct);
 
-        return todoList.Id;
+        return new CreateTodoListResponse(
+            todoList.Id,
+            todoList.Title,
+            todoList.Description,
+            todoList.CreatedAt);
     }
 }

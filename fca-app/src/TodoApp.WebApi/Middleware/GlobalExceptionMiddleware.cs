@@ -85,6 +85,15 @@ public class GlobalExceptionMiddleware
                 ErrorCode = ErrorCodes.NotFound
             },
 
+            InvalidReferenceException invalidRefEx => new ApiProblemDetails
+            {
+                Type = "https://tools.ietf.org/html/rfc4918#section-11.2",
+                Title = "Invalid Reference",
+                Status = StatusCodes.Status422UnprocessableEntity,
+                Detail = invalidRefEx.Message,
+                ErrorCode = ErrorCodes.InvalidReference
+            },
+
             ConflictException conflictEx => new ApiProblemDetails
             {
                 Type = "https://tools.ietf.org/html/rfc7231#section-6.5.8",

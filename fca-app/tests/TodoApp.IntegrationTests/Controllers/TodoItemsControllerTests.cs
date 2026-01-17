@@ -174,11 +174,14 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var client = await CreateAuthenticatedClientAsync();
         var listId = await TestDataHelper.CreateTodoListAsync(client, "My List");
 
+        var title = Faker.Lorem.Sentence(3);
+        var description = Faker.Lorem.Paragraph();
+        var dueDate = DateTime.UtcNow.AddDays(7);
         var command = new CreateTodoItemCommand(
             listId,
-            Faker.Lorem.Sentence(3),
-            Faker.Lorem.Paragraph(),
-            DateTime.UtcNow.AddDays(7),
+            title,
+            description,
+            dueDate,
             TodoPriority.High);
 
         // Act
@@ -188,12 +191,17 @@ public class TodoItemsControllerTests : IntegrationTestBase
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         response.Headers.Location.Should().NotBeNull();
 
-        var id = await response.Content.ReadFromJsonAsync<Guid>();
-        id.Should().NotBeEmpty();
+        var result = await response.Content.ReadFromJsonAsync<CreateTodoItemResponse>();
+        result.Should().NotBeNull();
+        result!.Id.Should().NotBeEmpty();
+        result.Title.Should().Be(title);
+        result.Description.Should().Be(description);
+        result.Priority.Should().Be(TodoPriority.High);
+        result.IsCompleted.Should().BeFalse();
     }
 
     [Fact]
-    public async Task Create_WithInvalidTodoListId_ShouldReturn400Or404()
+    public async Task Create_WithInvalidTodoListId_ShouldReturn422()
     {
         // Arrange
         var client = await CreateAuthenticatedClientAsync();
@@ -209,7 +217,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
 
         // Assert
-        response.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.NotFound);
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
 
     [Theory]
@@ -259,8 +267,10 @@ public class TodoItemsControllerTests : IntegrationTestBase
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var itemId = await response.Content.ReadFromJsonAsync<Guid>();
-        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
+        var createResult = await response.Content.ReadFromJsonAsync<CreateTodoItemResponse>();
+        createResult!.Priority.Should().Be(priority);
+
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{createResult.Id}");
         var result = await getResponse.Content.ReadFromJsonAsync<TodoItemDetailDto>();
         result!.Priority.Should().Be(priority);
     }

@@ -32,8 +32,11 @@ public class CreateTodoListCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        result.Should().NotBeEmpty();
-        var todoList = await _context.TodoLists.FindAsync(result);
+        result.Id.Should().NotBeEmpty();
+        result.Title.Should().Be("My Todo List");
+        result.Description.Should().Be("A description");
+
+        var todoList = await _context.TodoLists.FindAsync(result.Id);
         todoList.Should().NotBeNull();
         todoList!.Title.Should().Be("My Todo List");
         todoList.Description.Should().Be("A description");
@@ -53,7 +56,9 @@ public class CreateTodoListCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        var todoList = await _context.TodoLists.FindAsync(result);
+        result.Description.Should().BeNull();
+
+        var todoList = await _context.TodoLists.FindAsync(result.Id);
         todoList.Should().NotBeNull();
         todoList!.Description.Should().BeNull();
     }
@@ -71,11 +76,11 @@ public class CreateTodoListCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        _context.TodoLists.Should().ContainSingle(x => x.Id == result);
+        _context.TodoLists.Should().ContainSingle(x => x.Id == result.Id);
     }
 
     [Fact]
-    public async Task Handle_ShouldReturnNewGuid()
+    public async Task Handle_ShouldReturnResponseWithValidId()
     {
         // Arrange
         var userId = Guid.NewGuid().ToString();
@@ -87,7 +92,7 @@ public class CreateTodoListCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        result.Should().NotBe(Guid.Empty);
+        result.Id.Should().NotBe(Guid.Empty);
     }
 
     [Fact]
@@ -105,7 +110,7 @@ public class CreateTodoListCommandHandlerTests
         var result2 = await _handler.Handle(command2, CancellationToken.None);
 
         // Assert
-        result1.Should().NotBe(result2);
+        result1.Id.Should().NotBe(result2.Id);
         _context.TodoLists.Should().HaveCount(2);
     }
 }

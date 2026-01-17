@@ -23,6 +23,7 @@ public static class ErrorCodes
     public const string NotFound = "RES-001";
     public const string Conflict = "RES-002";
     public const string AlreadyExists = "RES-003";
+    public const string InvalidReference = "RES-004";
 
     // Domain (DOM-XXX)
     public const string DomainRuleViolation = "DOM-001";

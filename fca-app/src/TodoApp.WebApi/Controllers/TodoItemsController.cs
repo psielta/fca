@@ -75,19 +75,19 @@ public class TodoItemsController(ISender sender) : ControllerBase
     /// </summary>
     /// <param name="command">Dados do novo item de tarefa</param>
     /// <param name="ct">Token de cancelamento</param>
-    /// <returns>ID do item de tarefa criado</returns>
+    /// <returns>Item de tarefa criado</returns>
     /// <response code="201">Item de tarefa criado com sucesso</response>
     /// <response code="400">Dados de entrada inválidos</response>
     /// <response code="401">Usuário não autenticado</response>
-    /// <response code="404">Lista de tarefas não encontrada</response>
+    /// <response code="422">Lista de tarefas referenciada não encontrada</response>
     [HttpPost]
-    [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CreateTodoItemResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<Guid>> Create(CreateTodoItemCommand command, CancellationToken ct)
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<CreateTodoItemResponse>> Create(CreateTodoItemCommand command, CancellationToken ct)
     {
-        var id = await sender.Send(command, ct);
-        return CreatedAtAction(nameof(GetById), new { id }, id);
+        var response = await sender.Send(command, ct);
+        return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
     }
 
     /// <summary>

@@ -66,17 +66,17 @@ public class TodoListsController(ISender sender) : ControllerBase
     /// </summary>
     /// <param name="command">Dados da nova lista de tarefas</param>
     /// <param name="ct">Token de cancelamento</param>
-    /// <returns>ID da lista de tarefas criada</returns>
+    /// <returns>Lista de tarefas criada</returns>
     /// <response code="201">Lista de tarefas criada com sucesso</response>
     /// <response code="400">Dados de entrada inválidos</response>
     /// <response code="401">Usuário não autenticado</response>
     [HttpPost]
-    [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CreateTodoListResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<Guid>> Create(CreateTodoListCommand command, CancellationToken ct)
+    public async Task<ActionResult<CreateTodoListResponse>> Create(CreateTodoListCommand command, CancellationToken ct)
     {
-        var id = await sender.Send(command, ct);
-        return CreatedAtAction(nameof(GetById), new { id }, id);
+        var response = await sender.Send(command, ct);
+        return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
     }
 
     /// <summary>

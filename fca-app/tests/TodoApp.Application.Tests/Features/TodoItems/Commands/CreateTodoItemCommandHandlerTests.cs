@@ -45,8 +45,14 @@ public class CreateTodoItemCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        result.Should().NotBeEmpty();
-        var item = await _context.TodoItems.FindAsync(result);
+        result.Id.Should().NotBeEmpty();
+        result.Title.Should().Be("My Task");
+        result.Description.Should().Be("A description");
+        result.DueDate.Should().Be(dueDate);
+        result.Priority.Should().Be(TodoPriority.High);
+        result.IsCompleted.Should().BeFalse();
+
+        var item = await _context.TodoItems.FindAsync(result.Id);
         item.Should().NotBeNull();
         item!.Title.Should().Be("My Task");
         item.Description.Should().Be("A description");
@@ -56,7 +62,7 @@ public class CreateTodoItemCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithNonExistentTodoList_ShouldThrowNotFoundException()
+    public async Task Handle_WithNonExistentTodoList_ShouldThrowInvalidReferenceException()
     {
         // Arrange
         var userId = Guid.NewGuid().ToString();
@@ -73,11 +79,11 @@ public class CreateTodoItemCommandHandlerTests
         var act = () => _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<NotFoundException>();
+        await act.Should().ThrowAsync<InvalidReferenceException>();
     }
 
     [Fact]
-    public async Task Handle_WithDifferentUserId_ShouldThrowNotFoundException()
+    public async Task Handle_WithDifferentUserId_ShouldThrowInvalidReferenceException()
     {
         // Arrange
         var ownerId = Guid.NewGuid().ToString();
@@ -99,7 +105,7 @@ public class CreateTodoItemCommandHandlerTests
         var act = () => _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<NotFoundException>();
+        await act.Should().ThrowAsync<InvalidReferenceException>();
     }
 
     [Fact]
@@ -124,7 +130,10 @@ public class CreateTodoItemCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        var item = await _context.TodoItems.FindAsync(result);
+        result.Description.Should().BeNull();
+        result.DueDate.Should().BeNull();
+
+        var item = await _context.TodoItems.FindAsync(result.Id);
         item!.Description.Should().BeNull();
         item.DueDate.Should().BeNull();
     }
@@ -151,7 +160,9 @@ public class CreateTodoItemCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        var item = await _context.TodoItems.FindAsync(result);
+        result.IsCompleted.Should().BeFalse();
+
+        var item = await _context.TodoItems.FindAsync(result.Id);
         item!.IsCompleted.Should().BeFalse();
         item.CompletedAt.Should().BeNull();
     }
@@ -178,7 +189,7 @@ public class CreateTodoItemCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        _context.TodoItems.Should().ContainSingle(x => x.Id == result);
+        _context.TodoItems.Should().ContainSingle(x => x.Id == result.Id);
     }
 
     [Theory]
@@ -207,7 +218,9 @@ public class CreateTodoItemCommandHandlerTests
         var result = await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        var item = await _context.TodoItems.FindAsync(result);
+        result.Priority.Should().Be(priority);
+
+        var item = await _context.TodoItems.FindAsync(result.Id);
         item!.Priority.Should().Be(priority);
     }
 }

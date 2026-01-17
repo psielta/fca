@@ -14,8 +14,8 @@ public static class TestDataHelper
         var response = await client.PostAsJsonAsync("/api/v1/todolists", command);
         response.EnsureSuccessStatusCode();
 
-        var id = await response.Content.ReadFromJsonAsync<Guid>();
-        return id;
+        var result = await response.Content.ReadFromJsonAsync<CreateTodoListResponse>();
+        return result!.Id;
     }
 
     public static async Task<Guid> CreateTodoItemAsync(
@@ -31,7 +31,7 @@ public static class TestDataHelper
         var response = await client.PostAsJsonAsync("/api/v1/todoitems", command);
         response.EnsureSuccessStatusCode();
 
-        var id = await response.Content.ReadFromJsonAsync<Guid>();
-        return id;
+        var result = await response.Content.ReadFromJsonAsync<CreateTodoItemResponse>();
+        return result!.Id;
     }
 }

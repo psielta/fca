@@ -25,4 +25,4 @@ public record CreateTodoItemCommand(
 
     DateTime? DueDate,
 
-    TodoPriority Priority) : IRequest<Guid>;
+    TodoPriority Priority) : IRequest<CreateTodoItemResponse>;
