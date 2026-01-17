@@ -8,19 +8,37 @@ using TodoApp.Infrastructure.Identity;
 
 namespace TodoApp.WebApi.Controllers;
 
+/// <summary>
+/// Controller responsável pela autenticação de usuários
+/// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Produces("application/json")]
 public class AuthController(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService) : ControllerBase
 {
+    /// <summary>
+    /// Registra um novo usuário no sistema
+    /// </summary>
+    /// <param name="command">Dados do usuário para registro</param>
+    /// <returns>Token JWT e informações do usuário</returns>
+    /// <response code="200">Usuário registrado com sucesso</response>
+    /// <response code="400">Email já está em uso ou dados inválidos</response>
     [HttpPost("register")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<AuthResponse>> Register(RegisterCommand command)
     {
         var existingUser = await userManager.FindByEmailAsync(command.Email);
         if (existingUser != null)
         {
-            return BadRequest(new { Message = "Email já está em uso" });
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Erro de Validação",
+                Detail = "Email já está em uso",
+                Status = StatusCodes.Status400BadRequest
+            });
         }
 
         var user = new ApplicationUser
@@ -35,7 +53,12 @@ public class AuthController(
 
         if (!result.Succeeded)
         {
-            return BadRequest(new { Errors = result.Errors.Select(e => e.Description) });
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Erro de Validação",
+                Detail = string.Join("; ", result.Errors.Select(e => e.Description)),
+                Status = StatusCodes.Status400BadRequest
+            });
         }
 
         var roles = await userManager.GetRolesAsync(user);
@@ -48,19 +71,38 @@ public class AuthController(
             jwtService.GetExpirationTime()));
     }
 
+    /// <summary>
+    /// Autentica um usuário existente
+    /// </summary>
+    /// <param name="command">Credenciais do usuário</param>
+    /// <returns>Token JWT e informações do usuário</returns>
+    /// <response code="200">Autenticação bem-sucedida</response>
+    /// <response code="401">Credenciais inválidas</response>
     [HttpPost("login")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponse>> Login(LoginCommand command)
     {
         var user = await userManager.FindByEmailAsync(command.Email);
         if (user == null)
         {
-            return Unauthorized(new { Message = "Credenciais inválidas" });
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Não Autorizado",
+                Detail = "Credenciais inválidas",
+                Status = StatusCodes.Status401Unauthorized
+            });
         }
 
         var isValidPassword = await userManager.CheckPasswordAsync(user, command.Password);
         if (!isValidPassword)
         {
-            return Unauthorized(new { Message = "Credenciais inválidas" });
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Não Autorizado",
+                Detail = "Credenciais inválidas",
+                Status = StatusCodes.Status401Unauthorized
+            });
         }
 
         var roles = await userManager.GetRolesAsync(user);

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using TodoApp.Application;
@@ -23,15 +24,44 @@ builder.Services.AddControllers(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new() { Title = "Todo API", Version = "v1" });
+    options.SwaggerDoc("v1", new()
+    {
+        Title = "Todo API",
+        Version = "v1",
+        Description = "API RESTful para gerenciamento de tarefas com Clean Architecture",
+        Contact = new OpenApiContact
+        {
+            Name = "Todo App Team",
+            Email = "support@todoapp.com"
+        }
+    });
+
+    // Include XML comments from WebApi project
+    var webApiXmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var webApiXmlPath = Path.Combine(AppContext.BaseDirectory, webApiXmlFile);
+    if (File.Exists(webApiXmlPath))
+        options.IncludeXmlComments(webApiXmlPath);
+
+    // Include XML comments from Application project (DTOs)
+    var applicationXmlFile = "TodoApp.Application.xml";
+    var applicationXmlPath = Path.Combine(AppContext.BaseDirectory, applicationXmlFile);
+    if (File.Exists(applicationXmlPath))
+        options.IncludeXmlComments(applicationXmlPath);
+
+    // Include XML comments from Domain project (Enums)
+    var domainXmlFile = "TodoApp.Domain.xml";
+    var domainXmlPath = Path.Combine(AppContext.BaseDirectory, domainXmlFile);
+    if (File.Exists(domainXmlPath))
+        options.IncludeXmlComments(domainXmlPath);
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "JWT Authorization header. Example: 'Bearer {token}'",
+        Description = "JWT Authorization header using the Bearer scheme. Enter 'Bearer' [space] and then your token in the text input below. Example: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'",
         Name = "Authorization",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
     });
 
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
