@@ -37,7 +37,7 @@ services:
 
   # Log aggregation - UI at http://localhost:8081
   seq:
-    image: datalust/seq:latest
+    image: datalust/seq:2024.3
     environment:
       - ACCEPT_EULA=Y
     ports:
@@ -45,6 +45,12 @@ services:
       - "8081:80"
     volumes:
       - seq_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5341/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - todoapp-network
 
