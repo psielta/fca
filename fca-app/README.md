@@ -18,6 +18,8 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 - [Banco de Dados](#banco-de-dados)
 - [Testes](#testes)
 - [Docker](#docker)
+- [Contribuição](#contribuição)
+- [Padrões de Qualidade](#padrões-de-qualidade)
 
 ---
 
@@ -640,20 +642,26 @@ A API implementa o padrão **RFC 7807 Problem Details** para respostas de erro e
 | `AUTH-001` | Authentication | Token inválido ou expirado |
 | `AUTH-002` | Authentication | Credenciais inválidas |
 | `AUTH-003` | Authorization | Acesso não autorizado ao recurso |
-| `RES-001` | Resource | Recurso não encontrado |
+| `RES-001` | Resource | Recurso não encontrado (por ID na URL) |
 | `RES-002` | Resource | Conflito de recurso |
+| `RES-004` | Resource | Referência inválida (entidade no body não existe) |
 | `BUS-001` | Business | Regra de negócio violada |
 | `SYS-001` | System | Erro interno do servidor |
 
 ### Mapeamento de Exceções
 
-| Exceção | Status HTTP | Código |
-|---------|-------------|--------|
-| `ValidationException` | 400 Bad Request | VAL-001 |
-| `NotFoundException` | 404 Not Found | RES-001 |
-| `DomainException` | 400 Bad Request | BUS-001 |
-| `UnauthorizedAccessException` | 403 Forbidden | AUTH-003 |
-| `Exception` (genérica) | 500 Internal Server Error | SYS-001 |
+| Exceção | Status HTTP | Código | Uso |
+|---------|-------------|--------|-----|
+| `ValidationException` | 400 Bad Request | VAL-001 | Validação de campos (FluentValidation) |
+| `NotFoundException` | 404 Not Found | RES-001 | Recurso não encontrado por ID na URL |
+| `InvalidReferenceException` | 422 Unprocessable Entity | RES-004 | Referência inválida no body do request |
+| `ForbiddenException` | 403 Forbidden | AUTH-003 | Sem permissão para acessar o recurso |
+| `ConflictException` | 409 Conflict | RES-002 | Conflito de dados (duplicidade) |
+| `DomainException` | 400 Bad Request | BUS-001 | Regra de negócio violada |
+| `Exception` (genérica) | 500 Internal Server Error | SYS-001 | Erro inesperado |
+
+> ⚠️ **Importante**: Use `NotFoundException` (404) apenas quando o recurso é buscado por ID na URL.
+> Para referências inválidas no body de um POST (ex: `todoListId` inexistente), use `InvalidReferenceException` (422).
 
 ---
 
@@ -840,11 +848,20 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 
 **Response (201 Created):**
 ```json
-"guid (ID da lista criada)"
+{
+  "id": "guid",
+  "title": "string",
+  "description": "string | null",
+  "createdAt": "datetime"
+}
 ```
 
 **Headers:**
 - `Location: /api/v1/todolists/{id}`
+
+**Erros:**
+- `400 Bad Request` - Validação de campos falhou
+- `401 Unauthorized` - Usuário não autenticado
 
 #### PUT /api/v1/todolists/{id}
 
@@ -938,8 +955,21 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 
 **Response (201 Created):**
 ```json
-"guid (ID da tarefa criada)"
+{
+  "id": "guid",
+  "title": "string",
+  "description": "string | null",
+  "dueDate": "datetime | null",
+  "priority": 0,
+  "isCompleted": false,
+  "createdAt": "datetime"
+}
 ```
+
+**Erros:**
+- `400 Bad Request` - Validação de campos falhou
+- `401 Unauthorized` - Usuário não autenticado
+- `422 Unprocessable Entity` - TodoListId não existe ou não pertence ao usuário
 
 #### PATCH /api/v1/todoitems/{id}/complete
 
@@ -1202,6 +1232,51 @@ fix(todoitems): correct priority filter logic
 docs: update API endpoints documentation
 test(integration): add complete endpoint tests
 ```
+
+---
+
+## Padrões de Qualidade
+
+> ⚠️ **IMPORTANTE**: O código desta API segue padrões rigorosos de qualidade. Todas as contribuições devem seguir estas regras.
+
+### Regras de Endpoints
+
+| Regra | Descrição |
+|-------|-----------|
+| **Retorno de POST** | Endpoints POST devem retornar DTO estruturado, nunca GUID/string raw |
+| **Status 404** | Usar apenas quando recurso não é encontrado por ID na URL |
+| **Status 422** | Usar para referências inválidas no body (ex: `todoListId` inexistente) |
+| **Documentação** | Todo endpoint deve ter XML comments e `[ProducesResponseType]` |
+
+### Bibliotecas Obrigatórias
+
+| Funcionalidade | Biblioteca |
+|----------------|------------|
+| Validação | FluentValidation |
+| Mapeamento | AutoMapper |
+| Mediator | MediatR |
+| Testes (Assertions) | FluentAssertions |
+| Mocking | NSubstitute |
+| Integração | Testcontainers |
+| Dados Fake | Bogus |
+
+### Testes Obrigatórios
+
+- **Testes Unitários**: Handlers, Validators, Entidades de Domínio
+- **Testes de Integração**: Todos os endpoints (cenários de sucesso e erro)
+
+### Checklist Antes de Merge
+
+- [ ] Build passa sem erros (`dotnet build`)
+- [ ] Todos os testes passam (`dotnet test`)
+- [ ] POST retorna DTO (não GUID/string)
+- [ ] Status codes corretos (422 para referência inválida)
+- [ ] `[ProducesResponseType]` para todos os status codes
+- [ ] Testes unitários adicionados
+- [ ] Testes de integração adicionados
+- [ ] FluentValidation para Commands
+
+> 📚 Para mais detalhes, consulte o arquivo [AGENT.md](./AGENT.md) na seção "Padrões de Qualidade Obrigatórios".
 
 ---
 

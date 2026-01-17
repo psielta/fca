@@ -658,84 +658,434 @@ dotnet ef migrations list -p src/TodoApp.Infrastructure -s src/TodoApp.WebApi
 
 ---
 
+## Padrões de Qualidade Obrigatórios
+
+> ⚠️ **IMPORTANTE**: Esta seção define regras **OBRIGATÓRIAS** de qualidade. Código que não seguir estes padrões **NÃO DEVE** ser aceito.
+
+### 1. Respostas de Endpoints
+
+#### ❌ PROIBIDO: Retornar tipos primitivos em POST/PUT
+
+```csharp
+// ❌ ERRADO - Retorna GUID raw como string
+[HttpPost]
+public async Task<ActionResult<Guid>> Create(CreateCommand cmd, CancellationToken ct)
+{
+    var id = await sender.Send(cmd, ct);
+    return CreatedAtAction(nameof(GetById), new { id }, id); // Retorna: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+}
+```
+
+#### ✅ CORRETO: Retornar DTO estruturado
+
+```csharp
+// ✅ CORRETO - Retorna objeto JSON completo
+[HttpPost]
+[ProducesResponseType(typeof(CreateTodoListResponse), StatusCodes.Status201Created)]
+public async Task<ActionResult<CreateTodoListResponse>> Create(CreateCommand cmd, CancellationToken ct)
+{
+    var response = await sender.Send(cmd, ct);
+    return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
+}
+// Retorna: {"id":"...", "title":"...", "createdAt":"..."}
+```
+
+**Regra**: Todo endpoint `POST` que cria recurso DEVE retornar um DTO com pelo menos:
+- `Id` - Identificador do recurso criado
+- Campos principais do recurso
+- `CreatedAt` - Timestamp de criação
+
+### 2. Status Codes HTTP Corretos
+
+| Cenário | Status Code | Exceção |
+|---------|-------------|---------|
+| Recurso não encontrado por ID na URL (GET/PUT/DELETE) | `404 Not Found` | `NotFoundException` |
+| Referência inválida no body do request (POST) | `422 Unprocessable Entity` | `InvalidReferenceException` |
+| Validação de campos falhou | `400 Bad Request` | `ValidationException` |
+| Usuário sem permissão para o recurso | `403 Forbidden` | `ForbiddenException` |
+| Conflito (duplicidade, etc) | `409 Conflict` | `ConflictException` |
+
+#### ❌ ERRADO: 404 para referência inválida em POST
+
+```csharp
+// ❌ ERRADO - POST com TodoListId inválido retorna 404
+// Isso confunde: 404 é para "URL não existe", não "dado no body é inválido"
+throw new NotFoundException(nameof(TodoList), request.TodoListId);
+```
+
+#### ✅ CORRETO: 422 para referência inválida em POST
+
+```csharp
+// ✅ CORRETO - POST com referência inválida retorna 422
+throw new InvalidReferenceException(nameof(TodoList), request.TodoListId);
+```
+
+### 3. Documentação OpenAPI Obrigatória
+
+Todo endpoint DEVE ter:
+
+```csharp
+/// <summary>
+/// Descrição clara do que o endpoint faz
+/// </summary>
+/// <param name="command">Descrição do parâmetro</param>
+/// <param name="ct">Token de cancelamento</param>
+/// <returns>Descrição do retorno</returns>
+/// <response code="201">Recurso criado com sucesso</response>
+/// <response code="400">Dados de entrada inválidos</response>
+/// <response code="401">Usuário não autenticado</response>
+/// <response code="422">Referência a entidade inexistente</response>
+[HttpPost]
+[ProducesResponseType(typeof(CreateTodoItemResponse), StatusCodes.Status201Created)]
+[ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+public async Task<ActionResult<CreateTodoItemResponse>> Create(...)
+```
+
+**Checklist OpenAPI:**
+- [ ] XML comment com `<summary>`
+- [ ] `<param>` para cada parâmetro
+- [ ] `<returns>` descrevendo o retorno
+- [ ] `<response code="XXX">` para cada status possível
+- [ ] `[ProducesResponseType]` para cada status code
+- [ ] Tipo correto no `ProducesResponseType` (não usar `typeof(Guid)`)
+
+### 4. Testes Obrigatórios
+
+#### Cobertura Mínima Exigida
+
+| Componente | Teste Unitário | Teste Integração |
+|------------|----------------|------------------|
+| Command Handler | ✅ Obrigatório | - |
+| Query Handler | ✅ Obrigatório | - |
+| Validator | ✅ Obrigatório | - |
+| Entidade de Domínio | ✅ Obrigatório | - |
+| Endpoint POST | - | ✅ Obrigatório |
+| Endpoint GET | - | ✅ Obrigatório |
+| Endpoint PUT | - | ✅ Obrigatório |
+| Endpoint DELETE | - | ✅ Obrigatório |
+| Endpoint PATCH | - | ✅ Obrigatório |
+
+#### Cenários de Teste Obrigatórios
+
+**Para cada endpoint POST:**
+```
+- Create_WithValidData_ShouldReturn201
+- Create_WithInvalidData_ShouldReturn400
+- Create_WithInvalidReference_ShouldReturn422  (se aplicável)
+- Create_WithoutAuth_ShouldReturn401
+```
+
+**Para cada endpoint GET por ID:**
+```
+- GetById_WithValidId_ShouldReturn200
+- GetById_WithInvalidId_ShouldReturn404
+- GetById_FromOtherUser_ShouldReturn404  (isolamento de dados)
+```
+
+**Para cada endpoint PUT:**
+```
+- Update_WithValidData_ShouldReturn204
+- Update_WithInvalidId_ShouldReturn404
+- Update_WithMismatchedId_ShouldReturn400
+- Update_WithInvalidData_ShouldReturn400
+```
+
+**Para cada endpoint DELETE:**
+```
+- Delete_WithValidId_ShouldReturn204
+- Delete_WithInvalidId_ShouldReturn404
+- Delete_FromOtherUser_ShouldReturn404
+```
+
+### 5. Bibliotecas e Padrões Obrigatórios
+
+| Funcionalidade | Biblioteca | Obrigatório |
+|----------------|------------|-------------|
+| Validação de Commands/Queries | FluentValidation | ✅ Sim |
+| Mapeamento de DTOs | AutoMapper | ✅ Sim |
+| Mediator Pattern | MediatR | ✅ Sim |
+| Assertions em Testes | FluentAssertions | ✅ Sim |
+| Mocking | NSubstitute | ✅ Sim |
+| Testes de Integração | Testcontainers | ✅ Sim |
+| Dados Fake | Bogus | ✅ Sim |
+
+### 6. Estrutura de Response DTOs
+
+#### Para operações de criação (POST):
+
+```csharp
+// Arquivo: CreateTodoListResponse.cs
+public record CreateTodoListResponse(
+    Guid Id,
+    string Title,
+    string? Description,
+    DateTimeOffset CreatedAt);
+```
+
+#### Para operações de leitura (GET):
+
+```csharp
+// DTO de lista (sem detalhes)
+public record TodoListDto(
+    Guid Id,
+    string Title,
+    string? Description,
+    int ItemCount,
+    int CompletedItemCount,
+    DateTimeOffset CreatedAt);
+
+// DTO de detalhe (com relacionamentos)
+public record TodoListDetailDto(
+    Guid Id,
+    string Title,
+    string? Description,
+    IReadOnlyList<TodoItemDto> Items,
+    DateTimeOffset CreatedAt);
+```
+
+### 7. Exceções Padronizadas
+
+| Exceção | Uso | Status Code |
+|---------|-----|-------------|
+| `NotFoundException` | Recurso não encontrado por ID na URL | 404 |
+| `InvalidReferenceException` | Referência inválida no body | 422 |
+| `ValidationException` | Falha de validação FluentValidation | 400 |
+| `ForbiddenException` | Sem permissão para o recurso | 403 |
+| `ConflictException` | Conflito de dados (duplicidade) | 409 |
+| `DomainException` | Regra de negócio violada | 400 |
+
+---
+
 ## Checklist de Qualidade
 
-Antes de finalizar qualquer modificação:
+Antes de finalizar qualquer modificação, verificar **TODOS** os itens:
 
-- [ ] **Build passa sem erros**: `dotnet build`
-- [ ] **Todos os testes passam**: `dotnet test`
-- [ ] **Sem warnings críticos**: Verificar output do build
-- [ ] **Endpoints usam `/api/v1/`**: Manter padrão de versionamento
-- [ ] **Validações implementadas**: FluentValidation para Commands
-- [ ] **Exceções tratadas**: Usar exceções apropriadas (NotFoundException, ValidationException)
-- [ ] **Audit fields**: Entidades herdam de BaseEntity
-- [ ] **Snake_case no DB**: Tabelas e colunas seguem convenção
-- [ ] **Testes adicionados**: Unit e/ou Integration conforme necessidade
-- [ ] **Sem secrets hardcoded**: Usar appsettings ou environment variables
-- [ ] **Documentação Swagger**: XML comments e ProducesResponseType
+### Build e Testes
+- [ ] `dotnet build` passa sem erros
+- [ ] `dotnet test` passa (todos os testes)
+- [ ] Sem warnings críticos no build
+
+### Endpoints
+- [ ] Endpoints usam `/api/v{version}/` (versionamento)
+- [ ] POST retorna DTO estruturado (não Guid/string)
+- [ ] Status codes corretos (422 para referência inválida, não 404)
+- [ ] `[ProducesResponseType]` para todos os status codes
+- [ ] XML comments completos (`<summary>`, `<param>`, `<returns>`, `<response>`)
+
+### Validações e Exceções
+- [ ] FluentValidation para todos os Commands
+- [ ] Exceções apropriadas (`NotFoundException`, `InvalidReferenceException`, etc.)
+- [ ] Mensagens de erro em português
+
+### Dados
+- [ ] Entidades herdam de `BaseEntity` (audit fields)
+- [ ] Snake_case em tabelas e colunas
+- [ ] Migration criada se houve mudança no schema
+
+### Testes
+- [ ] Testes unitários para Handlers
+- [ ] Testes unitários para Validators
+- [ ] Testes de integração para endpoints
+- [ ] Cenários de erro testados (400, 404, 422, etc.)
+
+### Segurança
+- [ ] Sem secrets hardcoded
+- [ ] `[Authorize]` em endpoints protegidos
+- [ ] Rate limiting aplicado
 
 ---
 
 ## Referência Rápida
 
-### Criando um Command
+### Criando um Command com Response DTO
 
 ```csharp
-// 1. Command
-public record MeuCommand(string Campo) : IRequest<Guid>;
+// 1. Response DTO (sempre criar para POST)
+public record CreateMeuRecursoResponse(
+    Guid Id,
+    string Campo,
+    DateTimeOffset CreatedAt);
 
-// 2. Handler
-public class MeuCommandHandler(IApplicationDbContext context)
-    : IRequestHandler<MeuCommand, Guid>
+// 2. Command (retorna DTO, não Guid)
+public record CreateMeuRecursoCommand(string Campo) : IRequest<CreateMeuRecursoResponse>;
+
+// 3. Handler
+public class CreateMeuRecursoCommandHandler(IApplicationDbContext context)
+    : IRequestHandler<CreateMeuRecursoCommand, CreateMeuRecursoResponse>
 {
-    public async Task<Guid> Handle(MeuCommand request, CancellationToken ct)
+    public async Task<CreateMeuRecursoResponse> Handle(CreateMeuRecursoCommand request, CancellationToken ct)
     {
-        // Lógica
+        var entity = new MeuRecurso { Campo = request.Campo };
+
+        context.MeusRecursos.Add(entity);
         await context.SaveChangesAsync(ct);
-        return id;
+
+        return new CreateMeuRecursoResponse(entity.Id, entity.Campo, entity.CreatedAt);
     }
 }
 
-// 3. Validator
-public class MeuCommandValidator : AbstractValidator<MeuCommand>
+// 4. Validator (obrigatório)
+public class CreateMeuRecursoCommandValidator : AbstractValidator<CreateMeuRecursoCommand>
 {
-    public MeuCommandValidator()
+    public CreateMeuRecursoCommandValidator()
     {
-        RuleFor(x => x.Campo).NotEmpty();
+        RuleFor(x => x.Campo)
+            .NotEmpty().WithMessage("Campo é obrigatório")
+            .MaximumLength(200).WithMessage("Campo deve ter no máximo 200 caracteres");
     }
 }
 ```
 
-### Criando um Endpoint
+### Criando um Endpoint (padrão correto)
 
 ```csharp
+/// <summary>
+/// Cria um novo recurso
+/// </summary>
+/// <param name="command">Dados do recurso</param>
+/// <param name="ct">Token de cancelamento</param>
+/// <returns>Recurso criado</returns>
+/// <response code="201">Recurso criado com sucesso</response>
+/// <response code="400">Dados de entrada inválidos</response>
+/// <response code="401">Usuário não autenticado</response>
 [HttpPost]
-[ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
+[ProducesResponseType(typeof(CreateMeuRecursoResponse), StatusCodes.Status201Created)]
 [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-public async Task<ActionResult<Guid>> Create(MeuCommand command, CancellationToken ct)
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+public async Task<ActionResult<CreateMeuRecursoResponse>> Create(
+    CreateMeuRecursoCommand command,
+    CancellationToken ct)
 {
-    var id = await sender.Send(command, ct);
-    return CreatedAtAction(nameof(GetById), new { id }, id);
+    var response = await sender.Send(command, ct);
+    return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
 }
 ```
 
-### Adicionando Teste de Integração
+### Endpoint com Referência a Outra Entidade
+
+```csharp
+/// <summary>
+/// Cria um item vinculado a uma lista
+/// </summary>
+/// <response code="201">Item criado com sucesso</response>
+/// <response code="400">Dados de entrada inválidos</response>
+/// <response code="422">Lista referenciada não encontrada</response>
+[HttpPost]
+[ProducesResponseType(typeof(CreateItemResponse), StatusCodes.Status201Created)]
+[ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+public async Task<ActionResult<CreateItemResponse>> Create(CreateItemCommand command, CancellationToken ct)
+{
+    // Handler usa InvalidReferenceException se ListaId não existir
+    var response = await sender.Send(command, ct);
+    return CreatedAtAction(nameof(GetById), new { id = response.Id }, response);
+}
+```
+
+### Testes de Integração Completos
 
 ```csharp
 public class MeuControllerTests : IntegrationTestBase
 {
     [Fact]
-    public async Task Create_WithValidData_ShouldReturn201()
+    public async Task Create_WithValidData_ShouldReturn201WithFullResponse()
     {
         // Arrange
         var client = await CreateAuthenticatedClientAsync();
-        var command = new MeuCommand("Valor");
+        var command = new CreateMeuRecursoCommand("Valor");
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/v1/meu", command);
+        var response = await client.PostAsJsonAsync("/api/v1/meusrecursos", command);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
+        response.Headers.Location.Should().NotBeNull();
+
+        var result = await response.Content.ReadFromJsonAsync<CreateMeuRecursoResponse>();
+        result.Should().NotBeNull();
+        result!.Id.Should().NotBeEmpty();
+        result.Campo.Should().Be("Valor");
+        result.CreatedAt.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Create_WithInvalidData_ShouldReturn400()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var command = new CreateMeuRecursoCommand(""); // Campo vazio
+
+        var response = await client.PostAsJsonAsync("/api/v1/meusrecursos", command);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Create_WithInvalidReference_ShouldReturn422()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var command = new CreateItemCommand(Guid.NewGuid(), "Titulo"); // ListaId inexistente
+
+        var response = await client.PostAsJsonAsync("/api/v1/itens", command);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Create_WithoutAuth_ShouldReturn401()
+    {
+        var command = new CreateMeuRecursoCommand("Valor");
+
+        var response = await Client.PostAsJsonAsync("/api/v1/meusrecursos", command);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+}
+```
+
+### Teste Unitário de Handler
+
+```csharp
+public class CreateMeuRecursoCommandHandlerTests
+{
+    private readonly MockDbContext _context;
+    private readonly CreateMeuRecursoCommandHandler _handler;
+
+    public CreateMeuRecursoCommandHandlerTests()
+    {
+        _context = MockDbContext.Create();
+        _handler = new CreateMeuRecursoCommandHandler(_context);
+    }
+
+    [Fact]
+    public async Task Handle_WithValidCommand_ShouldReturnCompleteResponse()
+    {
+        // Arrange
+        var command = new CreateMeuRecursoCommand("Valor");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.Id.Should().NotBeEmpty();
+        result.Campo.Should().Be("Valor");
+        result.CreatedAt.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(1));
+
+        _context.MeusRecursos.Should().ContainSingle(x => x.Id == result.Id);
+    }
+
+    [Fact]
+    public async Task Handle_WithInvalidReference_ShouldThrowInvalidReferenceException()
+    {
+        // Arrange
+        var command = new CreateItemCommand(Guid.NewGuid(), "Titulo");
+
+        // Act
+        var act = () => _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<InvalidReferenceException>();
     }
 }
 ```
