@@ -131,9 +131,9 @@ public class AuthControllerTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Register_WithEmptyFullName_ShouldSucceed()
+    public async Task Register_WithEmptyFullName_ShouldReturn400()
     {
-        // Arrange - Note: API doesn't validate FullName at controller level
+        // Arrange - FullName is required by the validator
         var command = new RegisterCommand(
             Faker.Internet.Email(),
             "Test@123456",
@@ -142,8 +142,8 @@ public class AuthControllerTests : IntegrationTestBase
         // Act
         var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
 
-        // Assert - Registration succeeds with empty FullName (no validation)
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        // Assert - Registration fails with empty FullName (validation error)
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     #endregion
@@ -202,7 +202,7 @@ public class AuthControllerTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Login_WithMissingEmail_ShouldReturn401()
+    public async Task Login_WithMissingEmail_ShouldReturn400()
     {
         // Arrange
         var command = new LoginCommand("", "Test@123456");
@@ -210,12 +210,12 @@ public class AuthControllerTests : IntegrationTestBase
         // Act
         var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
-        // Assert - Empty email fails authentication
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        // Assert - Empty email fails validation
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
-    public async Task Login_WithMissingPassword_ShouldReturn401()
+    public async Task Login_WithMissingPassword_ShouldReturn400()
     {
         // Arrange
         var command = new LoginCommand(Faker.Internet.Email(), "");
@@ -223,8 +223,8 @@ public class AuthControllerTests : IntegrationTestBase
         // Act
         var response = await Client.PostAsJsonAsync("/api/v1/auth/login", command);
 
-        // Assert - Empty password fails authentication
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        // Assert - Empty password fails validation
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     #endregion
