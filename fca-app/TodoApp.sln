@@ -25,6 +25,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TodoApp.IntegrationTests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TodoApp.WebApi.Tests", "tests\TodoApp.WebApi.Tests\TodoApp.WebApi.Tests.csproj", "{06547234-0BD5-481D-9008-B9C07F9AB63B}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}"
+	ProjectSection(SolutionItems) = preProject
+		architecture.md = architecture.md
+		README.md = README.md
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -157,5 +163,8 @@ Global
 		{02A3BB37-03BB-4476-A5E0-3206FCBFD213} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{8BE515E6-0E92-4BCC-A154-13D3D660DD1A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{06547234-0BD5-481D-9008-B9C07F9AB63B} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {7D4679D0-05C9-4AB1-96B5-D7D74A345BC7}
 	EndGlobalSection
 EndGlobal
