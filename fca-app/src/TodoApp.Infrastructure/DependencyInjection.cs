@@ -29,7 +29,11 @@ public static class DependencyInjection
                 npgsql =>
                 {
                     npgsql.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
-                    npgsql.EnableRetryOnFailure(3);
+                    npgsql.EnableRetryOnFailure(
+                        maxRetryCount: configuration.GetValue("Database:MaxRetryCount", 3),
+                        maxRetryDelay: TimeSpan.FromSeconds(30),
+                        errorCodesToAdd: null);
+                    npgsql.CommandTimeout(configuration.GetValue("Database:CommandTimeoutSeconds", 30));
                 });
         });
 

@@ -26,6 +26,10 @@ builder.Services.AddScoped<ICorrelationContext, CorrelationContext>();
 builder.Services.AddHealthChecksConfiguration(builder.Configuration);
 builder.Services.AddOpenTelemetryConfiguration(builder.Configuration);
 
+// Resilience
+builder.Services.AddRateLimitingConfiguration(builder.Configuration);
+builder.Services.AddResilientHttpClients(builder.Configuration);
+
 builder.Services.AddControllers(options =>
     options.Filters.Add<ApiExceptionFilterAttribute>());
 
@@ -110,6 +114,7 @@ using (var scope = app.Services.CreateScope())
 app.UseCorrelationId();
 app.UseHealthChecksConfiguration();
 app.UseOpenTelemetryConfiguration();
+app.UseRateLimitingConfiguration();
 
 if (app.Environment.IsDevelopment())
 {

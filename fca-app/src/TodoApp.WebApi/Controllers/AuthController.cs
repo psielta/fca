@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TodoApp.Application.Common.Interfaces;
 using TodoApp.Application.Features.Auth.Commands.Login;
 using TodoApp.Application.Features.Auth.Commands.Register;
 using TodoApp.Application.Features.Auth.Models;
 using TodoApp.Infrastructure.Identity;
+using TodoApp.WebApi.Extensions;
 
 namespace TodoApp.WebApi.Controllers;
 
@@ -14,6 +16,7 @@ namespace TodoApp.WebApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitingExtensions.AnonymousPolicy)]
 public class AuthController(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService) : ControllerBase

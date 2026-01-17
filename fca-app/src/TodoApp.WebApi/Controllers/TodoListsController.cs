@@ -1,12 +1,14 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TodoApp.Application.Common.Models;
 using TodoApp.Application.Features.TodoLists.Commands.CreateTodoList;
 using TodoApp.Application.Features.TodoLists.Commands.DeleteTodoList;
 using TodoApp.Application.Features.TodoLists.Commands.UpdateTodoList;
 using TodoApp.Application.Features.TodoLists.Queries.GetTodoListById;
 using TodoApp.Application.Features.TodoLists.Queries.GetTodoLists;
+using TodoApp.WebApi.Extensions;
 
 namespace TodoApp.WebApi.Controllers;
 
@@ -18,6 +20,7 @@ namespace TodoApp.WebApi.Controllers;
 [Authorize]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+[EnableRateLimiting(RateLimitingExtensions.AuthenticatedPolicy)]
 public class TodoListsController(ISender sender) : ControllerBase
 {
     /// <summary>

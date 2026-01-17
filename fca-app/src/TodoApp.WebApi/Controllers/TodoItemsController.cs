@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TodoApp.Application.Common.Models;
 using TodoApp.Application.Features.TodoItems.Commands.CompleteTodoItem;
 using TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
@@ -9,6 +10,7 @@ using TodoApp.Application.Features.TodoItems.Commands.UpdateTodoItem;
 using TodoApp.Application.Features.TodoItems.Queries.GetTodoItemById;
 using TodoApp.Application.Features.TodoItems.Queries.GetTodoItems;
 using TodoApp.Domain.Enums;
+using TodoApp.WebApi.Extensions;
 
 namespace TodoApp.WebApi.Controllers;
 
@@ -20,6 +22,7 @@ namespace TodoApp.WebApi.Controllers;
 [Authorize]
 [Produces("application/json")]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+[EnableRateLimiting(RateLimitingExtensions.AuthenticatedPolicy)]
 public class TodoItemsController(ISender sender) : ControllerBase
 {
     /// <summary>
