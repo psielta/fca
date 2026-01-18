@@ -475,8 +475,7 @@ POST /api/v1/auth/register
   "email": "user@example.com",
   "password": "Password123!",
   "fullName": "John Doe",
-  "tenantName": "Minha Empresa",     // Opcional: cria novo tenant
-  "tenantSlug": "empresa-existente"  // Opcional: junta a tenant existente
+  "tenantName": "Minha Empresa"     // Opcional: nome do tenant (slug gerado automaticamente)
 }
 ```
 
@@ -484,18 +483,19 @@ POST /api/v1/auth/register
 
 | Cenário | Comportamento |
 |---------|---------------|
-| `tenantSlug` fornecido | Usuário se junta ao tenant existente (recebe role `User`) |
-| `tenantName` fornecido | Cria novo tenant com slug gerado (usuário recebe role `Administrator`) |
-| Nenhum fornecido | Cria tenant automático baseado no nome do usuário |
+| `tenantName` fornecido | Cria novo tenant com slug gerado automaticamente (ex: "minha-empresa") |
+| Nenhum fornecido | Cria tenant automático baseado no nome do usuário (ex: "João Silva's Workspace") |
 
-### First-User-Is-Admin (por Tenant)
+> **Nota**: Todo usuário registrado se torna **Administrator** do seu próprio tenant. Para adicionar usuários a um tenant existente, use `POST /api/v1/users` (requer permissão `Users.Create`).
 
-> ⚠️ **IMPORTANTE**: O primeiro usuário registrado **em cada tenant** automaticamente recebe a role `Administrator`.
+### Registro Sempre Cria Novo Tenant
 
-- Primeiro usuário do tenant → role `Administrator` (acesso total)
-- Demais usuários → role `User` (permissões padrão)
+> ⚠️ **IMPORTANTE**: O endpoint de registro **sempre** cria um novo tenant. O usuário registrado se torna Administrator desse tenant.
 
-Este comportamento é por tenant, não global. Cada empresa/organização tem seu próprio administrador inicial.
+- Registro via `/api/v1/auth/register` → cria novo tenant → usuário recebe role `Administrator`
+- Criação via `/api/v1/users` (por admin) → usuário no mesmo tenant → recebe role `User`
+
+Para adicionar usuários a um tenant existente, um Administrator deve usar o endpoint `POST /api/v1/users`.
 
 ### Isolamento Automático de Dados
 
@@ -960,8 +960,7 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
   "email": "string (required, valid email)",
   "password": "string (required, min 8 chars, uppercase, lowercase, digit)",
   "fullName": "string (required)",
-  "tenantName": "string (optional) - cria novo tenant",
-  "tenantSlug": "string (optional) - junta a tenant existente"
+  "tenantName": "string (optional) - nome do tenant (slug gerado automaticamente)"
 }
 ```
 
@@ -984,13 +983,15 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 ```
 
 **Comportamento:**
-- Se `tenantSlug` fornecido → junta ao tenant existente (role `User`)
-- Se `tenantName` fornecido → cria novo tenant (role `Administrator`)
-- Se nenhum → cria tenant automático baseado no nome
+- Sempre cria um **novo tenant** para o usuário registrado
+- Se `tenantName` fornecido → cria tenant com esse nome (slug gerado automaticamente)
+- Se nenhum → cria tenant automático (ex: "João Silva's Workspace")
+- Usuário registrado sempre recebe role `Administrator` do seu tenant
+
+> **Nota**: Para adicionar usuários a um tenant existente, use `POST /api/v1/users` (requer permissão `Users.Create`).
 
 **Erros:**
 - `400 Bad Request` - Email já em uso ou validação falhou
-- `422 Unprocessable Entity` - Tenant slug inválido
 - `429 Too Many Requests` - Limite de requisições excedido
 
 #### POST /api/v1/auth/login

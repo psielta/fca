@@ -20,5 +20,9 @@ public class RegisterCommandValidator : AbstractValidator<RegisterCommand>
         RuleFor(x => x.FullName)
             .NotEmpty().WithMessage("Nome completo é obrigatório")
             .MaximumLength(200).WithMessage("Nome deve ter no máximo 200 caracteres");
+
+        RuleFor(x => x.TenantName)
+            .MaximumLength(200).WithMessage("Nome do tenant deve ter no máximo 200 caracteres")
+            .When(x => !string.IsNullOrWhiteSpace(x.TenantName));
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TodoApp.Application.Features.Auth.Commands.Login;
 using TodoApp.Application.Features.Auth.Commands.Register;
 using TodoApp.Application.Features.Auth.Models;
+using TodoApp.Application.Features.Users.Commands.CreateUser;
 using TodoApp.Infrastructure.Data;
 using TodoApp.Infrastructure.Identity;
 
@@ -17,16 +18,11 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
     protected readonly HttpClient Client;
     protected readonly Faker Faker;
 
-    // Admin credentials (first registered user in default tenant becomes Administrator)
+    // Admin credentials (registered user always becomes Administrator of their own tenant)
     protected const string AdminEmail = "admin@todoapp.com";
     protected const string AdminPassword = "Admin123!";
     protected const string AdminFullName = "Administrator";
     protected const string DefaultTenantName = "Default Tenant";
-
-    // Default user credentials (second registered user in same tenant becomes User)
-    protected const string DefaultUserEmail = "user@todoapp.com";
-    protected const string DefaultUserPassword = "User123!";
-    protected const string DefaultUserFullName = "Default User";
 
     private static readonly SemaphoreSlim _initLock = new(1, 1);
 
@@ -36,7 +32,7 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         Client = factory.CreateClient();
         Faker = new Faker("pt_BR");
 
-        // Ensure test users are created (first user = Admin, second = User in same tenant)
+        // Ensure test admin user is created
         EnsureTestUsersCreatedAsync().GetAwaiter().GetResult();
     }
 
@@ -52,19 +48,9 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
 
             if (adminExists) return;
 
-            // Register admin first with a new tenant (becomes Administrator)
+            // Register admin with a new tenant (becomes Administrator)
             var adminCommand = new RegisterCommand(AdminEmail, AdminPassword, AdminFullName, DefaultTenantName);
-            var adminResponse = await Client.PostAsJsonAsync("/api/v1/auth/register", adminCommand);
-
-            if (adminResponse.IsSuccessStatusCode)
-            {
-                var adminResult = await adminResponse.Content.ReadFromJsonAsync<AuthResponse>();
-                var defaultTenantSlug = adminResult?.Tenant.Slug;
-
-                // Register default user second in the same tenant (becomes User)
-                var userCommand = new RegisterCommand(DefaultUserEmail, DefaultUserPassword, DefaultUserFullName, null, defaultTenantSlug);
-                await Client.PostAsJsonAsync("/api/v1/auth/register", userCommand);
-            }
+            await Client.PostAsJsonAsync("/api/v1/auth/register", adminCommand);
         }
         finally
         {
@@ -72,13 +58,13 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         }
     }
 
-    protected async Task<AuthResponse> RegisterUserAsync(string? email = null, string? password = null, string? fullName = null, string? tenantName = null, string? tenantSlug = null)
+    protected async Task<AuthResponse> RegisterUserAsync(string? email = null, string? password = null, string? fullName = null, string? tenantName = null)
     {
         email ??= Faker.Internet.Email();
         password ??= "Test@123456";
         fullName ??= Faker.Name.FullName();
 
-        var command = new RegisterCommand(email, password, fullName, tenantName, tenantSlug);
+        var command = new RegisterCommand(email, password, fullName, tenantName);
 
         var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
         response.EnsureSuccessStatusCode();
@@ -97,15 +83,6 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         return await RegisterUserAsync(email, password, fullName, tenantName);
     }
 
-    protected async Task<AuthResponse> RegisterUserInExistingTenantAsync(string tenantSlug, string? email = null, string? password = null, string? fullName = null)
-    {
-        email ??= Faker.Internet.Email();
-        password ??= "Test@123456";
-        fullName ??= Faker.Name.FullName();
-
-        return await RegisterUserAsync(email, password, fullName, null, tenantSlug);
-    }
-
     protected async Task<AuthResponse> LoginUserAsync(string email, string password)
     {
         var command = new LoginCommand(email, password);
@@ -122,11 +99,6 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         return await LoginUserAsync(AdminEmail, AdminPassword);
     }
 
-    protected async Task<AuthResponse> LoginAsDefaultUserAsync()
-    {
-        return await LoginUserAsync(DefaultUserEmail, DefaultUserPassword);
-    }
-
     protected async Task<HttpClient> CreateAdminClientAsync()
     {
         var authResponse = await LoginAsAdminAsync();
@@ -135,9 +107,25 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         return client;
     }
 
-    protected async Task<HttpClient> CreateDefaultUserClientAsync()
+    /// <summary>
+    /// Creates a regular (non-admin) user in the default tenant and returns an authenticated client.
+    /// The user is created via the admin API and has the "User" role by default.
+    /// </summary>
+    protected async Task<HttpClient> CreateRegularUserClientAsync(string? email = null, string? password = null, string? fullName = null)
     {
-        var authResponse = await LoginAsDefaultUserAsync();
+        email ??= Faker.Internet.Email();
+        password ??= "Test@123456";
+        fullName ??= Faker.Name.FullName();
+
+        // Use admin to create a regular user in the same tenant
+        var adminClient = await CreateAdminClientAsync();
+        var createCommand = new CreateUserCommand(email, password, fullName);
+        var createResponse = await adminClient.PostAsJsonAsync("/api/v1/users", createCommand);
+        createResponse.EnsureSuccessStatusCode();
+
+        // Login as the newly created user
+        var authResponse = await LoginUserAsync(email, password);
+
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", authResponse.Token);
         return client;

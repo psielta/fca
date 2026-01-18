@@ -36,16 +36,16 @@ public class UsersControllerTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task GetAll_AsRegularUser_ShouldReturnUserList()
+    public async Task GetAll_AsRegularUser_ShouldReturn403()
     {
-        // Arrange - Regular users have Users.View permission
-        var client = await CreateDefaultUserClientAsync();
+        // Arrange - Regular users (User role) don't have Users.View permission
+        var client = await CreateRegularUserClientAsync();
 
         // Act
         var response = await client.GetAsync("/api/v1/users");
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class UsersControllerTests : IntegrationTestBase
     public async Task Create_AsRegularUser_ShouldReturn403()
     {
         // Arrange - Regular users don't have Users.Create permission
-        var client = await CreateDefaultUserClientAsync();
+        var client = await CreateRegularUserClientAsync();
         var command = new CreateUserCommand("forbidden@example.com", "Password123!", "User");
 
         // Act
@@ -198,7 +198,7 @@ public class UsersControllerTests : IntegrationTestBase
     public async Task Update_AsRegularUser_ShouldReturn403()
     {
         // Arrange
-        var client = await CreateDefaultUserClientAsync();
+        var client = await CreateRegularUserClientAsync();
         var command = new UpdateUserCommand("some-id", "New Name");
 
         // Act
@@ -253,7 +253,7 @@ public class UsersControllerTests : IntegrationTestBase
     public async Task Delete_AsRegularUser_ShouldReturn403()
     {
         // Arrange
-        var client = await CreateDefaultUserClientAsync();
+        var client = await CreateRegularUserClientAsync();
 
         // Act
         var response = await client.DeleteAsync("/api/v1/users/some-id");
@@ -380,7 +380,7 @@ public class UsersControllerTests : IntegrationTestBase
     public async Task AddRole_AsRegularUser_ShouldReturn403()
     {
         // Arrange
-        var client = await CreateDefaultUserClientAsync();
+        var client = await CreateRegularUserClientAsync();
         var request = new AddRoleRequest("Administrator");
 
         // Act
@@ -478,7 +478,7 @@ public class UsersControllerTests : IntegrationTestBase
     public async Task AddPermission_AsRegularUser_ShouldReturn403()
     {
         // Arrange
-        var client = await CreateDefaultUserClientAsync();
+        var client = await CreateRegularUserClientAsync();
         var request = new AddPermissionRequest("Users.Create");
 
         // Act

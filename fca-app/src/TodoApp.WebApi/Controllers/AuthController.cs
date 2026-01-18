@@ -33,17 +33,16 @@ public class AuthController(
     private const string PermissionClaimType = "permission";
 
     /// <summary>
-    /// Registra um novo usuário no sistema
+    /// Registra um novo usuário no sistema.
+    /// O primeiro usuário registrado se torna Administrator do tenant.
     /// </summary>
     /// <param name="command">Dados do usuário para registro</param>
     /// <returns>Token JWT e informações do usuário</returns>
     /// <response code="200">Usuário registrado com sucesso</response>
     /// <response code="400">Email já está em uso ou dados inválidos</response>
-    /// <response code="422">Tenant especificado não encontrado</response>
     [HttpPost("register")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AuthResponse>> Register(RegisterCommand command)
     {
         var existingUser = await userManager.FindByEmailAsync(command.Email);
@@ -57,18 +56,8 @@ public class AuthController(
             });
         }
 
-        // Resolve tenant
-        var (tenant, isFirstUserInTenant) = await ResolveTenantAsync(command);
-
-        if (tenant == null)
-        {
-            return UnprocessableEntity(new ProblemDetails
-            {
-                Title = "Tenant não encontrado",
-                Detail = $"Tenant com slug '{command.TenantSlug}' não foi encontrado",
-                Status = StatusCodes.Status422UnprocessableEntity
-            });
-        }
+        // Resolve tenant (sempre cria novo)
+        var tenant = await CreateTenantAsync(command);
 
         var user = new ApplicationUser
         {
@@ -91,21 +80,8 @@ public class AuthController(
             });
         }
 
-        // First user in tenant gets Administrator role
-        if (isFirstUserInTenant)
-        {
-            await userManager.AddToRoleAsync(user, Roles.Administrator);
-        }
-        else
-        {
-            // Subsequent users get User role with default permissions
-            await userManager.AddToRoleAsync(user, Roles.User);
-            var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
-            foreach (var permission in defaultPermissions)
-            {
-                await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
-            }
-        }
+        // First user in tenant gets Administrator role (always the case for new tenants)
+        await userManager.AddToRoleAsync(user, Roles.Administrator);
 
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetUserPermissionsAsync(user, roles);
@@ -122,61 +98,27 @@ public class AuthController(
             tenantInfo));
     }
 
-    private async Task<(Tenant? Tenant, bool IsFirstUserInTenant)> ResolveTenantAsync(RegisterCommand command)
+    private async Task<Tenant> CreateTenantAsync(RegisterCommand command)
     {
-        Tenant? tenant;
-        bool isFirstUserInTenant;
+        // Use tenantName if provided, otherwise create automatic name based on user's name
+        var tenantName = !string.IsNullOrWhiteSpace(command.TenantName)
+            ? command.TenantName
+            : $"{command.FullName}'s Workspace";
 
-        // If tenantSlug is provided, try to join existing tenant
-        if (!string.IsNullOrWhiteSpace(command.TenantSlug))
-        {
-            tenant = await dbContext.Tenants
-                .FirstOrDefaultAsync(t => t.Slug == command.TenantSlug.ToLowerInvariant() && t.IsActive);
-
-            if (tenant == null)
-            {
-                return (null, false);
-            }
-
-            isFirstUserInTenant = !await userManager.Users.AnyAsync(u => u.TenantId == tenant.Id);
-            return (tenant, isFirstUserInTenant);
-        }
-
-        // If tenantName is provided, create new tenant with that name
-        if (!string.IsNullOrWhiteSpace(command.TenantName))
-        {
-            tenant = Tenant.Create(command.TenantName);
-
-            // Ensure slug is unique
-            var baseSlug = tenant.Slug;
-            var slugSuffix = 1;
-            while (await dbContext.Tenants.AnyAsync(t => t.Slug == tenant.Slug))
-            {
-                tenant = Tenant.Create(command.TenantName, $"{baseSlug}-{slugSuffix++}");
-            }
-
-            dbContext.Tenants.Add(tenant);
-            await dbContext.SaveChangesAsync();
-
-            return (tenant, true); // New tenant, so first user
-        }
-
-        // No tenant info provided - create automatic tenant based on user's name
-        var autoTenantName = $"{command.FullName}'s Workspace";
-        tenant = Tenant.Create(autoTenantName);
+        var tenant = Tenant.Create(tenantName);
 
         // Ensure slug is unique
-        var autoBaseSlug = tenant.Slug;
-        var autoSlugSuffix = 1;
+        var baseSlug = tenant.Slug;
+        var slugSuffix = 1;
         while (await dbContext.Tenants.AnyAsync(t => t.Slug == tenant.Slug))
         {
-            tenant = Tenant.Create(autoTenantName, $"{autoBaseSlug}-{autoSlugSuffix++}");
+            tenant = Tenant.Create(tenantName, $"{baseSlug}-{slugSuffix++}");
         }
 
         dbContext.Tenants.Add(tenant);
         await dbContext.SaveChangesAsync();
 
-        return (tenant, true); // New tenant, so first user
+        return tenant;
     }
 
     /// <summary>

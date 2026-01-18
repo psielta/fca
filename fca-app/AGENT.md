@@ -510,8 +510,7 @@ HTTP Response
   "email": "user@example.com",
   "password": "Test@123456",
   "fullName": "John Doe",
-  "tenantName": "Minha Empresa",    // Opcional: cria novo tenant
-  "tenantSlug": "empresa-existente" // Opcional: junta a tenant existente
+  "tenantName": "Minha Empresa"    // Opcional: nome do tenant (slug gerado automaticamente)
 }
 
 // Response 200 OK
@@ -530,6 +529,8 @@ HTTP Response
   "tokenType": "Bearer"
 }
 ```
+
+> **Nota**: Registro sempre cria novo tenant. Para adicionar usuários a tenant existente, use `POST /api/v1/users`.
 
 #### TodoLists (`/api/v1/todolists`)
 
@@ -650,16 +651,18 @@ O sistema implementa autorização baseada em **Roles** e **Permissões** granul
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Primeiro Usuário por Tenant
+### Registro Sempre Cria Novo Tenant
 
-> ⚠️ **IMPORTANTE**: O primeiro usuário a se registrar **em cada tenant** automaticamente recebe a role `Administrator`.
-
-Isso permite que cada organização tenha seu próprio administrador inicial. Usuários subsequentes no mesmo tenant recebem a role `User` com permissões padrão.
+> ⚠️ **IMPORTANTE**: O endpoint `/api/v1/auth/register` **sempre** cria um novo tenant. O usuário registrado se torna Administrator desse tenant.
 
 **Fluxo de Registro:**
-- `tenantSlug` fornecido → junta ao tenant existente (role `User`)
-- `tenantName` fornecido → cria novo tenant (role `Administrator`)
-- Nenhum → cria tenant automático (role `Administrator`)
+- `tenantName` fornecido → cria tenant com esse nome (slug gerado automaticamente)
+- Nenhum fornecido → cria tenant automático (ex: "João Silva's Workspace")
+- Usuário registrado **sempre** recebe role `Administrator`
+
+**Para adicionar usuários a um tenant existente:**
+- Um Administrator deve usar `POST /api/v1/users`
+- Usuários criados via essa API recebem role `User` por padrão
 
 ### Roles
 
