@@ -229,6 +229,181 @@ public class CreateTodoListCommandValidator : AbstractValidator<CreateTodoListCo
 }
 ```
 
+---
+
+## Domain Layer - Arquitetura Obrigatória
+
+> ⚠️ **CRÍTICO**: Todas as novas entidades de domínio DEVEM seguir esta arquitetura. Código que não seguir será rejeitado.
+
+### Hierarquia de Classes Base
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Domain Layer                          │
+├─────────────────────────────────────────────────────────────┤
+│  ISoftDeletable ←── BaseEntity ←── AggregateRoot            │
+│  IHasDomainEvents ←─────────────────┘                       │
+│  IDomainEvent ←── DomainEventBase                           │
+└─────────────────────────────────────────────────────────────┘
+```
+
+| Classe/Interface | Arquivo | Responsabilidade |
+|------------------|---------|------------------|
+| `ISoftDeletable` | `Domain/Common/ISoftDeletable.cs` | Contrato de soft-delete |
+| `IDomainEvent` | `Domain/Common/IDomainEvent.cs` | Contrato de eventos de domínio |
+| `IHasDomainEvents` | `Domain/Common/IHasDomainEvents.cs` | Contrato para agregados com eventos |
+| `DomainEventBase` | `Domain/Common/IDomainEvent.cs` | Base para eventos de domínio |
+| `BaseEntity` | `Domain/Common/BaseEntity.cs` | Entidade base com audit + soft-delete |
+| `AggregateRoot` | `Domain/Common/AggregateRoot.cs` | Agregado com suporte a Domain Events |
+
+### ✅ OBRIGATÓRIO: Novas Entidades DEVEM Herdar de `AggregateRoot`
+
+```csharp
+// ✅ CORRETO - Herda de AggregateRoot
+public class MinhaNovaEntidade : AggregateRoot
+{
+    public string Nome { get; private set; } = string.Empty;
+
+    private MinhaNovaEntidade() { }
+
+    public static MinhaNovaEntidade Create(string nome)
+    {
+        var entidade = new MinhaNovaEntidade { Nome = nome };
+        entidade.AddDomainEvent(new MinhaEntidadeCriadaEvent(entidade));
+        return entidade;
+    }
+}
+
+// ❌ ERRADO - Herda direto de BaseEntity (perde Domain Events)
+public class MinhaNovaEntidade : BaseEntity { }
+
+// ❌ ERRADO - Não herda de nada (perde tudo)
+public class MinhaNovaEntidade { }
+```
+
+### O que `AggregateRoot` fornece automaticamente
+
+| Feature | Propriedade/Método | Descrição |
+|---------|-------------------|-----------|
+| **Identificação** | `Id` (Guid) | PK gerado automaticamente |
+| **Multi-tenancy** | `TenantId` (Guid) | Preenchido pelo interceptor |
+| **Auditoria Criação** | `CreatedAt`, `CreatedBy` | Preenchidos automaticamente |
+| **Auditoria Modificação** | `UpdatedAt`, `UpdatedBy` | Preenchidos automaticamente |
+| **Soft-Delete** | `IsDeleted`, `DeletedAt`, `DeletedBy` | Exclusão lógica automática |
+| **Soft-Delete Methods** | `SoftDelete()`, `Restore()` | Métodos de exclusão/restauração |
+| **Domain Events** | `DomainEvents`, `AddDomainEvent()` | Suporte a eventos de domínio |
+| **Equality** | `Equals()`, `GetHashCode()` | Igualdade baseada em Id |
+
+### Criando Domain Events
+
+```csharp
+// 1. Criar o evento (herda de DomainEventBase)
+public record MinhaEntidadeCriadaEvent(MinhaEntidade Entidade) : DomainEventBase;
+
+// 2. Na entidade, adicionar o evento
+public class MinhaEntidade : AggregateRoot
+{
+    public static MinhaEntidade Create(string nome)
+    {
+        var entidade = new MinhaEntidade { Nome = nome };
+        entidade.AddDomainEvent(new MinhaEntidadeCriadaEvent(entidade));
+        return entidade;
+    }
+
+    public void Atualizar(string novoNome)
+    {
+        Nome = novoNome;
+        AddDomainEvent(new MinhaEntidadeAtualizadaEvent(this));
+    }
+}
+
+// 3. Criar handler para o evento (opcional)
+public class MinhaEntidadeCriadaEventHandler : INotificationHandler<MinhaEntidadeCriadaEvent>
+{
+    public async Task Handle(MinhaEntidadeCriadaEvent notification, CancellationToken ct)
+    {
+        // Reagir ao evento (enviar email, atualizar cache, etc.)
+    }
+}
+```
+
+### Fluxo de Interceptors
+
+```
+context.SaveChangesAsync()
+         │
+         ▼ SavingChanges
+┌─────────────────────────────────────┐
+│ 1. SoftDeleteInterceptor            │
+│    - State=Deleted + ISoftDeletable │
+│    → State=Modified + SoftDelete()  │
+└─────────────────────────────────────┘
+         │
+         ▼ SavingChanges
+┌─────────────────────────────────────┐
+│ 2. AuditableEntityInterceptor       │
+│    - Added → CreatedAt/By, TenantId │
+│    - Modified (não deleted) → Updated│
+└─────────────────────────────────────┘
+         │
+         ▼ Database Commit
+         │
+         ▼ SavedChanges
+┌─────────────────────────────────────┐
+│ 3. DomainEventDispatcherInterceptor │
+│    - Coleta DomainEvents            │
+│    - Limpa eventos                  │
+│    - Publica via MediatR            │
+└─────────────────────────────────────┘
+```
+
+### Soft-Delete Automático
+
+O soft-delete é **transparente** - código existente continua funcionando:
+
+```csharp
+// Handler de Delete - NÃO precisa mudar nada
+public async Task Handle(DeleteMeuRecursoCommand request, CancellationToken ct)
+{
+    var entidade = await context.MeusRecursos
+        .FirstOrDefaultAsync(x => x.Id == request.Id, ct)
+        ?? throw new NotFoundException(nameof(MeuRecurso), request.Id);
+
+    context.MeusRecursos.Remove(entidade);  // Automaticamente convertido para soft-delete
+    await context.SaveChangesAsync(ct);
+}
+```
+
+**O que acontece internamente:**
+1. `Remove()` marca entidade como `EntityState.Deleted`
+2. `SoftDeleteInterceptor` intercepta
+3. Muda estado para `EntityState.Modified`
+4. Chama `entidade.SoftDelete(currentUser.UserId)`
+5. Entidade é atualizada com `IsDeleted=true`, `DeletedAt`, `DeletedBy`
+
+### Global Query Filters
+
+Registros deletados são **automaticamente excluídos** de todas as queries:
+
+```csharp
+// ApplicationDbContext.cs
+builder.Entity<TodoList>()
+    .HasQueryFilter(x => !x.IsDeleted &&
+                         (_currentUser == null ||
+                          _currentUser.TenantId == null ||
+                          x.TenantId == _currentUser.TenantId));
+```
+
+**Para incluir deletados** (casos especiais como auditoria):
+
+```csharp
+var todosIncluindoDeletados = await context.TodoLists
+    .IgnoreQueryFilters()
+    .ToListAsync();
+```
+
+---
+
 ### Pipeline Behaviors (ordem de execução)
 
 ```csharp
@@ -771,6 +946,8 @@ Configurado via `appsettings.json`:
 │ tenant_id (FK → tenants)        │
 │ created_at, created_by          │
 │ updated_at, updated_by          │
+│ is_deleted, deleted_at,         │  ← Soft-delete
+│ deleted_by                      │
 └─────────────────────────────────┘
               │ 1:N
               ▼
@@ -788,17 +965,19 @@ Configurado via `appsettings.json`:
 │ tenant_id (FK → tenants)        │
 │ created_at, created_by          │
 │ updated_at, updated_by          │
+│ is_deleted, deleted_at,         │  ← Soft-delete
+│ deleted_by                      │
 └─────────────────────────────────┘
 ```
 
-> **Nota**: O `tenant_id` está em `BaseEntity` e é preenchido automaticamente. Global Query Filters garantem isolamento.
+> **Nota**: O `tenant_id` e campos de soft-delete estão em `BaseEntity` e são preenchidos automaticamente. Global Query Filters garantem isolamento e exclusão de registros deletados.
 
 ### Convenções
 
 - **Nomenclatura**: `snake_case` para tabelas e colunas
 - **PKs**: UUID/GUID gerados pelo banco
 - **Audit Fields**: `created_at`, `created_by`, `updated_at`, `updated_by` (automático via `SaveChangesAsync`)
-- **Soft Delete**: Não implementado (hard delete)
+- **Soft Delete**: Implementado via `ISoftDeletable` (campos `is_deleted`, `deleted_at`, `deleted_by`)
 
 ### Migrations
 
@@ -1236,10 +1415,13 @@ Antes de finalizar qualquer modificação, verificar **TODOS** os itens:
 - [ ] Exceções apropriadas (`NotFoundException`, `InvalidReferenceException`, etc.)
 - [ ] Mensagens de erro em português
 
-### Dados
-- [ ] Entidades herdam de `BaseEntity` (audit fields)
+### Dados e Domain Layer
+- [ ] Entidades herdam de `AggregateRoot` (não de `BaseEntity` diretamente)
+- [ ] Domain Events herdam de `DomainEventBase`
 - [ ] Snake_case em tabelas e colunas
 - [ ] Migration criada se houve mudança no schema
+- [ ] Global Query Filter configurado para nova entidade (tenant + soft-delete)
+- [ ] Índice `is_deleted` configurado na EntityConfiguration
 
 ### Testes
 - [ ] Testes unitários para Handlers

@@ -3,7 +3,7 @@ using TodoApp.Domain.Exceptions;
 
 namespace TodoApp.Domain.Entities;
 
-public class TodoList : BaseEntity
+public class TodoList : AggregateRoot
 {
     public string Title { get; private set; } = string.Empty;
     public string? Description { get; private set; }

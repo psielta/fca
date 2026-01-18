@@ -35,5 +35,7 @@ public class TodoItemConfiguration : IEntityTypeConfiguration<TodoItem>
         builder.HasIndex(x => x.IsCompleted);
         builder.HasIndex(x => new { x.TodoListId, x.IsCompleted });
         builder.HasIndex(x => x.TenantId);
+        builder.HasIndex(x => x.IsDeleted);
+        builder.HasIndex(x => new { x.TenantId, x.IsDeleted });
     }
 }

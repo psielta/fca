@@ -201,6 +201,12 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("text");
+
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -209,6 +215,9 @@ namespace TodoApp.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Priority")
@@ -237,9 +246,13 @@ namespace TodoApp.Infrastructure.Data.Migrations
 
                     b.HasIndex("IsCompleted");
 
+                    b.HasIndex("IsDeleted");
+
                     b.HasIndex("TenantId");
 
                     b.HasIndex("TodoListId");
+
+                    b.HasIndex("TenantId", "IsDeleted");
 
                     b.HasIndex("TodoListId", "IsCompleted");
 
@@ -258,9 +271,18 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("text");
+
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -283,9 +305,13 @@ namespace TodoApp.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IsDeleted");
+
                     b.HasIndex("TenantId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "IsDeleted");
 
                     b.ToTable("todo_lists", (string)null);
                 });

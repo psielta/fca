@@ -43,15 +43,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplica
         builder.Entity<IdentityRoleClaim<string>>(e => e.ToTable("role_claims"));
         builder.Entity<IdentityUserToken<string>>(e => e.ToTable("user_tokens"));
 
-        // Global query filters para multi-tenancy
+        // Global query filters para multi-tenancy e soft-delete
         builder.Entity<TodoList>()
-            .HasQueryFilter(x => _currentUser == null ||
-                                 _currentUser.TenantId == null ||
-                                 x.TenantId == _currentUser.TenantId);
+            .HasQueryFilter(x => !x.IsDeleted &&
+                                 (_currentUser == null ||
+                                  _currentUser.TenantId == null ||
+                                  x.TenantId == _currentUser.TenantId));
 
         builder.Entity<TodoItem>()
-            .HasQueryFilter(x => _currentUser == null ||
-                                 _currentUser.TenantId == null ||
-                                 x.TenantId == _currentUser.TenantId);
+            .HasQueryFilter(x => !x.IsDeleted &&
+                                 (_currentUser == null ||
+                                  _currentUser.TenantId == null ||
+                                  x.TenantId == _currentUser.TenantId));
     }
 }

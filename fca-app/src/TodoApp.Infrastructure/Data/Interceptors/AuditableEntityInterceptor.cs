@@ -47,8 +47,12 @@ public class AuditableEntityInterceptor(
 
             if (entry.State is EntityState.Added or EntityState.Modified)
             {
-                entry.Entity.UpdatedBy = currentUser.UserId;
-                entry.Entity.UpdatedAt = dateTime.UtcNow;
+                // Don't update audit fields when soft-deleting
+                if (!entry.Entity.IsDeleted)
+                {
+                    entry.Entity.UpdatedBy = currentUser.UserId;
+                    entry.Entity.UpdatedAt = dateTime.UtcNow;
+                }
             }
         }
     }

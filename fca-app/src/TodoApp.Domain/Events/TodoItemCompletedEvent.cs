@@ -1,5 +1,6 @@
+using TodoApp.Domain.Common;
 using TodoApp.Domain.Entities;
 
 namespace TodoApp.Domain.Events;
 
-public record TodoItemCompletedEvent(TodoItem Item);
+public record TodoItemCompletedEvent(TodoItem Item) : DomainEventBase;

@@ -21,11 +21,17 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         // Database
+        services.AddScoped<SoftDeleteInterceptor>();
         services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<DomainEventDispatcherInterceptor>();
 
         services.AddDbContext<ApplicationDbContext>((sp, options) =>
         {
-            options.AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>());
+            // Order matters: SoftDelete first, then Auditable, then DomainEventDispatcher after save
+            options.AddInterceptors(
+                sp.GetRequiredService<SoftDeleteInterceptor>(),
+                sp.GetRequiredService<AuditableEntityInterceptor>(),
+                sp.GetRequiredService<DomainEventDispatcherInterceptor>());
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"),
                 npgsql =>
                 {

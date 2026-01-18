@@ -1410,6 +1410,9 @@ Marca a tarefa como concluída e registra `completedAt`.
 │ created_by (varchar, nullable)  │
 │ updated_at (timestamp, nullable)│
 │ updated_by (varchar, nullable)  │
+│ is_deleted (boolean)            │  ← Soft-delete
+│ deleted_at (timestamp, nullable)│
+│ deleted_by (varchar, nullable)  │
 └─────────────────────────────────┘
               │
               │ 1:N
@@ -1430,6 +1433,9 @@ Marca a tarefa como concluída e registra `completedAt`.
 │ created_by (varchar, nullable)  │
 │ updated_at (timestamp, nullable)│
 │ updated_by (varchar, nullable)  │
+│ is_deleted (boolean)            │  ← Soft-delete
+│ deleted_at (timestamp, nullable)│
+│ deleted_by (varchar, nullable)  │
 └─────────────────────────────────┘
 ```
 
@@ -1440,8 +1446,60 @@ Marca a tarefa como concluída e registra `completedAt`.
 - **Nomenclatura**: snake_case para tabelas e colunas
 - **Primary Keys**: UUID/GUID gerados pelo banco
 - **Audit Fields**: `created_at`, `created_by`, `updated_at`, `updated_by`
-- **Soft Delete**: Não implementado (hard delete)
-- **Índices**: Criados automaticamente para FKs e campos de busca frequente
+- **Soft Delete**: Implementado via `ISoftDeletable` (campos `is_deleted`, `deleted_at`, `deleted_by`)
+- **Índices**: Criados automaticamente para FKs, campos de busca frequente e `is_deleted`
+
+### Soft-Delete
+
+O sistema implementa soft-delete automático para todas as entidades que herdam de `BaseEntity`:
+
+| Campo | Tipo | Descrição |
+|-------|------|-----------|
+| `is_deleted` | boolean | Flag de exclusão lógica |
+| `deleted_at` | timestamp | Data/hora da exclusão |
+| `deleted_by` | varchar | Usuário que excluiu |
+
+**Funcionamento:**
+- Quando `Remove()` é chamado, o `SoftDeleteInterceptor` converte para soft-delete
+- Global Query Filters excluem automaticamente registros deletados das consultas
+- Nenhuma alteração necessária nos handlers existentes
+
+```csharp
+// Código existente continua funcionando
+context.TodoLists.Remove(todoList);  // Automaticamente convertido para soft-delete
+await context.SaveChangesAsync(ct);
+```
+
+### Domain Events
+
+O sistema suporta Domain Events para entidades que herdam de `AggregateRoot`:
+
+```csharp
+// Publicar evento de domínio
+public class TodoList : AggregateRoot
+{
+    public void Complete()
+    {
+        // Lógica de negócio...
+        AddDomainEvent(new TodoListCompletedEvent(this));
+    }
+}
+
+// Handler do evento (MediatR INotificationHandler)
+public class TodoListCompletedEventHandler : INotificationHandler<TodoListCompletedEvent>
+{
+    public async Task Handle(TodoListCompletedEvent notification, CancellationToken ct)
+    {
+        // Reagir ao evento...
+    }
+}
+```
+
+**Fluxo:**
+1. Entidade chama `AddDomainEvent()` durante operação
+2. `SaveChangesAsync()` persiste as mudanças
+3. `DomainEventDispatcherInterceptor` publica eventos via MediatR
+4. Handlers de notificação são executados
 
 ### Migrations
 
