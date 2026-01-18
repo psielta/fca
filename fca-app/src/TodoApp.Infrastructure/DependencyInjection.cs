@@ -10,6 +10,7 @@ using TodoApp.Infrastructure.Data;
 using TodoApp.Infrastructure.Data.Interceptors;
 using TodoApp.Infrastructure.Identity;
 using TodoApp.Infrastructure.Identity.Authorization;
+using TodoApp.Infrastructure.Messaging;
 using TodoApp.Infrastructure.Services;
 
 namespace TodoApp.Infrastructure;
@@ -23,15 +24,15 @@ public static class DependencyInjection
         // Database
         services.AddScoped<SoftDeleteInterceptor>();
         services.AddScoped<AuditableEntityInterceptor>();
-        services.AddScoped<DomainEventDispatcherInterceptor>();
+        services.AddScoped<IntegrationEventOutboxInterceptor>();
 
         services.AddDbContext<ApplicationDbContext>((sp, options) =>
         {
-            // Order matters: SoftDelete first, then Auditable, then DomainEventDispatcher after save
+            // Order matters: SoftDelete first, then Auditable, then IntegrationEventOutbox (handles domain events)
             options.AddInterceptors(
                 sp.GetRequiredService<SoftDeleteInterceptor>(),
                 sp.GetRequiredService<AuditableEntityInterceptor>(),
-                sp.GetRequiredService<DomainEventDispatcherInterceptor>());
+                sp.GetRequiredService<IntegrationEventOutboxInterceptor>());
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"),
                 npgsql =>
                 {
@@ -94,6 +95,15 @@ public static class DependencyInjection
         services.AddScoped<IDateTime, DateTimeService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
+
+        // MassTransit (in-memory for MediatR support)
+        services.AddMassTransitInMemory();
+
+        // Kafka Producer (singleton - thread-safe)
+        services.AddSingleton<IKafkaProducerService, KafkaProducerService>();
+
+        // Outbox Processor (hosted service)
+        services.AddHostedService<OutboxProcessorService>();
 
         return services;
     }

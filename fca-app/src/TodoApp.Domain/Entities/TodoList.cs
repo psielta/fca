@@ -1,4 +1,5 @@
 using TodoApp.Domain.Common;
+using TodoApp.Domain.Events;
 using TodoApp.Domain.Exceptions;
 
 namespace TodoApp.Domain.Entities;
@@ -19,13 +20,16 @@ public class TodoList : AggregateRoot
         if (string.IsNullOrWhiteSpace(title))
             throw new DomainException("Título é obrigatório");
 
-        return new TodoList
+        var todoList = new TodoList
         {
             Id = Guid.NewGuid(),
             Title = title.Trim(),
             Description = description?.Trim(),
             UserId = userId
         };
+
+        todoList.AddDomainEvent(new TodoListCreatedEvent(todoList));
+        return todoList;
     }
 
     public void Update(string title, string? description)
@@ -35,10 +39,19 @@ public class TodoList : AggregateRoot
 
         Title = title.Trim();
         Description = description?.Trim();
+
+        AddDomainEvent(new TodoListUpdatedEvent(this));
     }
 
     public void AddItem(TodoItem item)
     {
         _items.Add(item);
+    }
+
+    public override void SoftDelete(string? deletedBy = null)
+    {
+        if (IsDeleted) return;
+        base.SoftDelete(deletedBy);
+        AddDomainEvent(new TodoListDeletedEvent(Id, TenantId));
     }
 }

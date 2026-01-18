@@ -1,7 +1,9 @@
 namespace TodoApp.Domain.Common;
 
-public abstract class BaseEntity : ISoftDeletable
+public abstract class BaseEntity : ISoftDeletable, IHasDomainEvents
 {
+    private readonly List<IDomainEvent> _domainEvents = [];
+
     // Identificação
     public Guid Id { get; protected set; }
     public Guid TenantId { get; protected set; }
@@ -19,11 +21,18 @@ public abstract class BaseEntity : ISoftDeletable
     public DateTime? DeletedAt { get; private set; }
     public string? DeletedBy { get; private set; }
 
+    // Domain Events
+    public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
+
     protected BaseEntity()
     {
         Id = Guid.NewGuid();
         IsDeleted = false;
     }
+
+    protected void AddDomainEvent(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
+    protected void RemoveDomainEvent(IDomainEvent domainEvent) => _domainEvents.Remove(domainEvent);
+    public void ClearDomainEvents() => _domainEvents.Clear();
 
     public virtual void SoftDelete(string? deletedBy = null)
     {

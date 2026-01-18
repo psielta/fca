@@ -255,6 +255,9 @@ public class CreateTodoListCommandValidator : AbstractValidator<CreateTodoListCo
 | `DomainEventBase` | `Domain/Common/IDomainEvent.cs` | Base para eventos de domínio |
 | `BaseEntity` | `Domain/Common/BaseEntity.cs` | Entidade base com audit + soft-delete |
 | `AggregateRoot` | `Domain/Common/AggregateRoot.cs` | Agregado com suporte a Domain Events |
+| `IntegrationEventOutbox` | `Domain/Entities/IntegrationEventOutbox.cs` | Entidade de outbox para eventos |
+| `IIntegrationEvent` | `Application/Common/Events/IIntegrationEvent.cs` | Contrato de eventos de integração |
+| `IntegrationEventBase` | `Application/Common/Events/IIntegrationEvent.cs` | Base para eventos de integração |
 
 ### ✅ OBRIGATÓRIO: Novas Entidades DEVEM Herdar de `AggregateRoot`
 
@@ -346,14 +349,32 @@ context.SaveChangesAsync()
 │    - Modified (não deleted) → Updated│
 └─────────────────────────────────────┘
          │
-         ▼ Database Commit
+         ▼ SavingChanges
+┌─────────────────────────────────────┐
+│ 3. IntegrationEventOutboxInterceptor│
+│    - Captura DomainEvents           │
+│    - Converte → IntegrationEvents   │
+│    - INSERT integration_event_outbox│
+│    (mesma transação!)               │
+└─────────────────────────────────────┘
+         │
+         ▼ Database Commit (dados + outbox)
          │
          ▼ SavedChanges
 ┌─────────────────────────────────────┐
-│ 3. DomainEventDispatcherInterceptor │
-│    - Coleta DomainEvents            │
-│    - Limpa eventos                  │
-│    - Publica via MediatR            │
+│ 3. IntegrationEventOutboxInterceptor│
+│    - Publica DomainEvents via MediatR│
+│    (handlers internos)              │
+└─────────────────────────────────────┘
+         │
+         ▼ Background (OutboxProcessorService)
+┌─────────────────────────────────────┐
+│ 4. OutboxProcessorService           │
+│    - Polling a cada 1s              │
+│    - Lê outbox pendentes            │
+│    - Publica no Kafka:              │
+│      todo-server-events.{tenantId}  │
+│    - Marca como processado          │
 └─────────────────────────────────────┘
 ```
 
@@ -1153,7 +1174,107 @@ dotnet ef migrations list -p src/TodoApp.Infrastructure -s src/TodoApp.WebApi
 
 > ⚠️ **IMPORTANTE**: Esta seção define regras **OBRIGATÓRIAS** de qualidade. Código que não seguir estes padrões **NÃO DEVE** ser aceito.
 
-### 0. Autorização Obrigatória em CRUDs
+### 0. Domain Events Obrigatórios para Modificações de Entidades
+
+> ⚠️ **CRÍTICO**: Toda operação que **cria, atualiza ou exclui** uma entidade DEVE gerar um Domain Event correspondente.
+
+**Por que é obrigatório:**
+- Eventos são publicados no Kafka para consumidores externos (tópico `todo-server-events.{tenantId}`)
+- Garantem rastreabilidade e auditoria de todas as mudanças
+- Permitem integração assíncrona com outros sistemas
+
+**Regras para novas entidades:**
+
+1. **Entidade DEVE herdar de `AggregateRoot`** (ou `BaseEntity` que já implementa `IHasDomainEvents`)
+
+2. **Criar Domain Events** em `src/TodoApp.Domain/Events/`:
+   ```csharp
+   public record MinhaEntidadeCriadaEvent(MinhaEntidade Entidade) : DomainEventBase;
+   public record MinhaEntidadeAtualizadaEvent(MinhaEntidade Entidade) : DomainEventBase;
+   public record MinhaEntidadeExcluidaEvent(Guid Id, Guid TenantId) : DomainEventBase;
+   ```
+
+3. **Criar Integration Events** em `src/TodoApp.Application/Common/Events/`:
+   ```csharp
+   public record MinhaEntidadeCriadaIntegrationEvent : IntegrationEventBase
+   {
+       public required Guid MinhaEntidadeId { get; init; }
+       // ... outros campos relevantes
+   }
+   ```
+
+4. **Disparar eventos nos métodos da entidade**:
+   ```csharp
+   public class MinhaEntidade : AggregateRoot
+   {
+       public static MinhaEntidade Create(...)
+       {
+           var entidade = new MinhaEntidade { ... };
+           entidade.AddDomainEvent(new MinhaEntidadeCriadaEvent(entidade));  // ✅ OBRIGATÓRIO
+           return entidade;
+       }
+
+       public void Update(...)
+       {
+           // ... lógica de atualização
+           AddDomainEvent(new MinhaEntidadeAtualizadaEvent(this));  // ✅ OBRIGATÓRIO
+       }
+
+       public override void SoftDelete(string? deletedBy = null)
+       {
+           if (IsDeleted) return;
+           base.SoftDelete(deletedBy);
+           AddDomainEvent(new MinhaEntidadeExcluidaEvent(Id, TenantId));  // ✅ OBRIGATÓRIO
+       }
+   }
+   ```
+
+5. **Adicionar conversão no `IntegrationEventOutboxInterceptor`**:
+   ```csharp
+   // Em ConvertToIntegrationEvent()
+   MinhaEntidadeCriadaEvent e => new MinhaEntidadeCriadaIntegrationEvent
+   {
+       TenantId = e.Entidade.TenantId,
+       MinhaEntidadeId = e.Entidade.Id,
+       // ... mapear campos
+   },
+   ```
+
+6. **Adicionar testes de integração para eventos**:
+   ```csharp
+   [Fact]
+   public async Task CreateMinhaEntidade_ShouldSaveCreatedEventToOutbox()
+   {
+       // ... criar entidade via API
+
+       // Verificar evento no outbox
+       var outboxEvent = await db.IntegrationEventOutbox
+           .FirstOrDefaultAsync(e => e.EventType == nameof(MinhaEntidadeCriadaIntegrationEvent));
+       outboxEvent.Should().NotBeNull();
+   }
+   ```
+
+**Checklist de Domain Events:**
+- [ ] Domain Event criado para Create
+- [ ] Domain Event criado para Update
+- [ ] Domain Event criado para Delete (via `SoftDelete` override)
+- [ ] Integration Event criado para cada Domain Event
+- [ ] Conversão adicionada no `IntegrationEventOutboxInterceptor`
+- [ ] Testes de integração verificam eventos no outbox
+
+**Arquivos a modificar:**
+
+| Arquivo | Ação |
+|---------|------|
+| `Domain/Events/MinhaEntidade*Event.cs` | Criar Domain Events |
+| `Application/Common/Events/MinhaEntidade*IntegrationEvent.cs` | Criar Integration Events |
+| `Domain/Entities/MinhaEntidade.cs` | Disparar eventos nos métodos |
+| `Infrastructure/Data/Interceptors/IntegrationEventOutboxInterceptor.cs` | Adicionar conversão |
+| `IntegrationTests/Events/IntegrationEventsTests.cs` | Adicionar testes |
+
+---
+
+### 1. Autorização Obrigatória em CRUDs
 
 > ⚠️ **CRÍTICO**: Todo novo CRUD implementado DEVE ter autorização baseada em permissões.
 
@@ -1426,10 +1547,19 @@ Antes de finalizar qualquer modificação, verificar **TODOS** os itens:
 - [ ] Global Query Filter configurado para nova entidade (tenant + soft-delete)
 - [ ] Índice `is_deleted` configurado na EntityConfiguration
 
+### Domain Events e Integração (OBRIGATÓRIO)
+- [ ] Domain Event criado para **Create** (`AddDomainEvent` no método `Create`)
+- [ ] Domain Event criado para **Update** (`AddDomainEvent` no método `Update`)
+- [ ] Domain Event criado para **Delete** (`AddDomainEvent` no override de `SoftDelete`)
+- [ ] Integration Events criados em `Application/Common/Events/`
+- [ ] Conversão adicionada no `IntegrationEventOutboxInterceptor`
+- [ ] Testes de integração verificam eventos no outbox (`IntegrationEventsTests.cs`)
+
 ### Testes
 - [ ] Testes unitários para Handlers
 - [ ] Testes unitários para Validators
 - [ ] Testes de integração para endpoints
+- [ ] Testes de integração para eventos no outbox
 - [ ] Cenários de erro testados (400, 404, 422, etc.)
 
 ### Segurança e Autorização

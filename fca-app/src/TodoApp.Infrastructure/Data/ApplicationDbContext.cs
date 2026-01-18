@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TodoApp.Application.Common.Interfaces;
 using TodoApp.Domain.Entities;
+using TodoApp.Infrastructure.Data.Configurations;
 using TodoApp.Infrastructure.Identity;
 
 namespace TodoApp.Infrastructure.Data;
@@ -27,6 +28,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplica
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TodoList> TodoLists => Set<TodoList>();
     public DbSet<TodoItem> TodoItems => Set<TodoItem>();
+    public DbSet<IntegrationEventOutbox> IntegrationEventOutbox => Set<IntegrationEventOutbox>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

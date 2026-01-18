@@ -8,6 +8,7 @@ public interface IApplicationDbContext
     DbSet<Tenant> Tenants { get; }
     DbSet<TodoList> TodoLists { get; }
     DbSet<TodoItem> TodoItems { get; }
+    DbSet<IntegrationEventOutbox> IntegrationEventOutbox { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

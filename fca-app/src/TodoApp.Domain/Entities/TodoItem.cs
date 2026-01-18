@@ -1,5 +1,6 @@
 using TodoApp.Domain.Common;
 using TodoApp.Domain.Enums;
+using TodoApp.Domain.Events;
 using TodoApp.Domain.Exceptions;
 
 namespace TodoApp.Domain.Entities;
@@ -28,7 +29,7 @@ public class TodoItem : BaseEntity
         if (string.IsNullOrWhiteSpace(title))
             throw new DomainException("Título é obrigatório");
 
-        return new TodoItem
+        var todoItem = new TodoItem
         {
             Id = Guid.NewGuid(),
             Title = title.Trim(),
@@ -38,6 +39,9 @@ public class TodoItem : BaseEntity
             TodoListId = todoListId,
             IsCompleted = false
         };
+
+        todoItem.AddDomainEvent(new TodoItemCreatedEvent(todoItem));
+        return todoItem;
     }
 
     public void Update(string title, string? description, DateTime? dueDate, TodoPriority priority)
@@ -49,6 +53,8 @@ public class TodoItem : BaseEntity
         Description = description?.Trim();
         DueDate = dueDate;
         Priority = priority;
+
+        AddDomainEvent(new TodoItemUpdatedEvent(this));
     }
 
     public void Complete()
@@ -57,11 +63,20 @@ public class TodoItem : BaseEntity
 
         IsCompleted = true;
         CompletedAt = DateTime.UtcNow;
+
+        AddDomainEvent(new TodoItemCompletedEvent(this));
     }
 
     public void Uncomplete()
     {
         IsCompleted = false;
         CompletedAt = null;
+    }
+
+    public override void SoftDelete(string? deletedBy = null)
+    {
+        if (IsDeleted) return;
+        base.SoftDelete(deletedBy);
+        AddDomainEvent(new TodoItemDeletedEvent(Id, TodoListId, TenantId));
     }
 }

@@ -37,6 +37,8 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 | AutoMapper | 13.x | Mapeamento objeto-objeto |
 | ASP.NET Core Identity | 10.0 | Gerenciamento de usuários |
 | JWT Bearer | - | Autenticação via tokens |
+| Confluent.Kafka | 2.6.x | Producer Kafka nativo para eventos |
+| MassTransit | 8.2.x | Bus in-memory para MediatR |
 | Swashbuckle | 7.x | Documentação OpenAPI/Swagger |
 | Asp.Versioning | 8.1 | Versionamento de API via URL |
 | Microsoft.Extensions.Http.Resilience | 10.x | Padrões de resiliência HTTP |
@@ -1471,36 +1473,89 @@ context.TodoLists.Remove(todoList);  // Automaticamente convertido para soft-del
 await context.SaveChangesAsync(ct);
 ```
 
-### Domain Events
+### Domain Events e Integration Events
 
-O sistema suporta Domain Events para entidades que herdam de `AggregateRoot`:
+O sistema suporta Domain Events para entidades que herdam de `AggregateRoot`, com publicação automática para Kafka via Outbox Pattern:
 
 ```csharp
 // Publicar evento de domínio
 public class TodoList : AggregateRoot
 {
-    public void Complete()
+    public static TodoList Create(string title, string? description, string userId)
     {
-        // Lógica de negócio...
-        AddDomainEvent(new TodoListCompletedEvent(this));
-    }
-}
-
-// Handler do evento (MediatR INotificationHandler)
-public class TodoListCompletedEventHandler : INotificationHandler<TodoListCompletedEvent>
-{
-    public async Task Handle(TodoListCompletedEvent notification, CancellationToken ct)
-    {
-        // Reagir ao evento...
+        var todoList = new TodoList { Title = title, Description = description, UserId = userId };
+        todoList.AddDomainEvent(new TodoListCreatedEvent(todoList));
+        return todoList;
     }
 }
 ```
 
-**Fluxo:**
-1. Entidade chama `AddDomainEvent()` durante operação
-2. `SaveChangesAsync()` persiste as mudanças
-3. `DomainEventDispatcherInterceptor` publica eventos via MediatR
-4. Handlers de notificação são executados
+**Arquitetura de Eventos:**
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              Application Flow                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  1. Command Handler → 2. Domain Method → 3. AddDomainEvent()                │
+│           │                                                                  │
+│           ▼                                                                  │
+│  4. SaveChangesAsync()                                                       │
+│           │                                                                  │
+│           ▼ SavingChanges                                                    │
+│  ┌─────────────────────────────────────────────────────────────┐            │
+│  │ IntegrationEventOutboxInterceptor                           │            │
+│  │   → Captura Domain Events                                   │            │
+│  │   → Converte para Integration Events                        │            │
+│  │   → INSERT INTO integration_event_outbox (mesma transação)  │            │
+│  └─────────────────────────────────────────────────────────────┘            │
+│           │                                                                  │
+│           ▼ COMMIT (dados + outbox atomicamente)                            │
+│           │                                                                  │
+│           ▼ SavedChanges                                                     │
+│  ┌─────────────────────────────────────────────────────────────┐            │
+│  │ IntegrationEventOutboxInterceptor                           │            │
+│  │   → Publica Domain Events via MediatR (handlers internos)   │            │
+│  └─────────────────────────────────────────────────────────────┘            │
+│           │                                                                  │
+│           ▼ Background (polling 1s)                                          │
+│  ┌─────────────────────────────────────────────────────────────┐            │
+│  │ OutboxProcessorService                                      │            │
+│  │   → SELECT FROM integration_event_outbox WHERE ProcessedAt IS NULL       │
+│  │   → Confluent.Kafka IProducer<string, string>               │            │
+│  │   → Topic: todo-server-events.{tenantId}                    │            │
+│  │   → UPDATE ProcessedAt = NOW()                              │            │
+│  └─────────────────────────────────────────────────────────────┘            │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Benefícios:**
+- ✅ **Atomicidade**: Dados e outbox commitam na mesma transação
+- ✅ **Tenant Isolation**: Tópicos dinâmicos `todo-server-events.{tenantId}`
+- ✅ **Resiliência**: Retry automático (até 5 tentativas) pelo OutboxProcessorService
+- ✅ **At-least-once delivery**: Se Kafka estiver indisponível, eventos aguardam no outbox
+
+**Integration Events Disponíveis:**
+
+| Evento | Descrição |
+|--------|-----------|
+| `TodoListCreatedIntegrationEvent` | Lista criada |
+| `TodoListUpdatedIntegrationEvent` | Lista atualizada |
+| `TodoListDeletedIntegrationEvent` | Lista excluída |
+| `TodoItemCreatedIntegrationEvent` | Item criado |
+| `TodoItemUpdatedIntegrationEvent` | Item atualizado |
+| `TodoItemCompletedIntegrationEvent` | Item completado |
+| `TodoItemDeletedIntegrationEvent` | Item excluído |
+
+**Configuração Kafka:**
+
+```json
+// appsettings.json
+{
+  "Kafka": {
+    "BootstrapServers": "localhost:19092"
+  }
+}
+```
 
 ### Migrations
 
@@ -1535,11 +1590,12 @@ dotnet ef migrations script \
 
 | Projeto | Tipo | Quantidade | Descrição |
 |---------|------|------------|-----------|
-| TodoApp.Domain.Tests | Unit | 22 | Testes de entidades e regras de domínio |
-| TodoApp.Application.Tests | Unit | 1 | Testes de handlers e validators |
-| TodoApp.Infrastructure.Tests | Unit | 1 | Testes de serviços de infraestrutura |
-| TodoApp.IntegrationTests | Integration | 65 | Testes E2E com banco real |
-| **Total** | - | **89** | - |
+| TodoApp.Domain.Tests | Unit | 33 | Testes de entidades e regras de domínio |
+| TodoApp.Application.Tests | Unit | 189 | Testes de handlers e validators |
+| TodoApp.Infrastructure.Tests | Unit | 73 | Testes de serviços de infraestrutura |
+| TodoApp.WebApi.Tests | Unit | 14 | Testes de controllers e middleware |
+| TodoApp.IntegrationTests | Integration | 122 | Testes E2E com banco real |
+| **Total** | - | **431** | - |
 
 ### Executar Testes
 
@@ -1713,6 +1769,43 @@ test(integration): add complete endpoint tests
 | **Documentação** | Todo endpoint deve ter XML comments e `[ProducesResponseType]` |
 | **Autorização** | Todo CRUD deve ter `[Authorize(Policy = Permissions.X.Y)]` com permissão específica |
 
+### Domain Events Obrigatórios
+
+> ⚠️ **CRÍTICO**: Toda operação que **cria, atualiza ou exclui** uma entidade DEVE gerar um Domain Event.
+
+**Por que:**
+- Eventos são publicados no Kafka (`todo-server-events.{tenantId}`)
+- Garantem rastreabilidade e integração com sistemas externos
+
+**Para cada nova entidade, criar:**
+1. Domain Events em `Domain/Events/` (Created, Updated, Deleted)
+2. Integration Events em `Application/Common/Events/`
+3. Conversão no `IntegrationEventOutboxInterceptor`
+4. Testes em `IntegrationTests/Events/IntegrationEventsTests.cs`
+
+```csharp
+// Na entidade - OBRIGATÓRIO disparar eventos
+public static MinhaEntidade Create(...) {
+    var e = new MinhaEntidade { ... };
+    e.AddDomainEvent(new MinhaEntidadeCriadaEvent(e));  // ✅
+    return e;
+}
+
+public void Update(...) {
+    // ... lógica
+    AddDomainEvent(new MinhaEntidadeAtualizadaEvent(this));  // ✅
+}
+
+public override void SoftDelete(string? deletedBy = null) {
+    base.SoftDelete(deletedBy);
+    AddDomainEvent(new MinhaEntidadeExcluidaEvent(Id, TenantId));  // ✅
+}
+```
+
+> 📚 Documentação completa em [AGENT.md](./AGENT.md) seção "Domain Events Obrigatórios".
+
+---
+
 ### Regras de Autorização Obrigatórias
 
 > ⚠️ **CRÍTICO**: Todo novo CRUD implementado DEVE seguir o padrão de autorização baseada em permissões.
@@ -1771,6 +1864,9 @@ public async Task<ActionResult<IReadOnlyList<Dto>>> GetAll() { ... }
 - [ ] Endpoints protegidos com `[Authorize(Policy = Permissions.X.Y)]`
 - [ ] Permissões definidas em `Permissions.cs` e `Permissions.AllDefinitions`
 - [ ] Testes de autorização (401 sem token, 403 sem permissão)
+- [ ] **Domain Events**: Create/Update/Delete disparam eventos
+- [ ] **Integration Events**: Conversão adicionada no interceptor
+- [ ] **Testes de Eventos**: Verificam eventos salvos no outbox
 
 > 📚 Para mais detalhes, consulte o arquivo [AGENT.md](./AGENT.md) na seção "Padrões de Qualidade Obrigatórios".
 

@@ -1,11 +1,15 @@
+using Confluent.Kafka;
+using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
 using TodoApp.Infrastructure.Data;
+using TodoApp.Infrastructure.Messaging;
 
 namespace TodoApp.IntegrationTests.Fixtures;
 
@@ -21,6 +25,15 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     {
         builder.ConfigureTestServices(services =>
         {
+            // Remove MassTransit services completely and replace with test harness
+            var massTransitDescriptors = services
+                .Where(d => d.ServiceType.FullName?.Contains("MassTransit") == true)
+                .ToList();
+            foreach (var descriptor in massTransitDescriptors)
+            {
+                services.Remove(descriptor);
+            }
+
             // Remove existing DbContext registration
             services.RemoveAll(typeof(DbContextOptions<ApplicationDbContext>));
 
@@ -29,6 +42,21 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             {
                 options.UseNpgsql(_dbContainer.GetConnectionString());
             });
+
+            // Add MassTransit test harness (in-memory, no Kafka)
+            services.AddMassTransitTestHarness();
+
+            // Replace IKafkaProducerService with a no-op version for testing
+            services.RemoveAll<IKafkaProducerService>();
+            services.AddSingleton<IKafkaProducerService, NoOpKafkaProducerService>();
+
+            // Remove OutboxProcessorService in tests (we don't want background processing)
+            var outboxProcessorDescriptor = services
+                .FirstOrDefault(d => d.ImplementationType == typeof(OutboxProcessorService));
+            if (outboxProcessorDescriptor != null)
+            {
+                services.Remove(outboxProcessorDescriptor);
+            }
 
             // Ensure database is created, migrated and seeded
             var sp = services.BuildServiceProvider();
@@ -51,5 +79,27 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     {
         await _dbContainer.StopAsync();
         await base.DisposeAsync();
+    }
+}
+
+public class NoOpKafkaProducerService : IKafkaProducerService
+{
+    public Task<DeliveryResult<string, string>> ProduceAsync(
+        string topic,
+        string key,
+        string value,
+        CancellationToken ct = default)
+    {
+        return Task.FromResult(new DeliveryResult<string, string>
+        {
+            Topic = topic,
+            Partition = new Partition(0),
+            Offset = new Offset(0),
+            Message = new Message<string, string> { Key = key, Value = value }
+        });
+    }
+
+    public void Dispose()
+    {
     }
 }

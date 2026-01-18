@@ -21,6 +21,7 @@ public class MockDbContext : DbContext, IApplicationDbContext
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TodoList> TodoLists => Set<TodoList>();
     public DbSet<TodoItem> TodoItems => Set<TodoItem>();
+    public DbSet<IntegrationEventOutbox> IntegrationEventOutbox => Set<IntegrationEventOutbox>();
 
     public override int SaveChanges()
     {
@@ -85,6 +86,15 @@ public class MockDbContext : DbContext, IApplicationDbContext
             entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.TenantId).IsRequired();
+        });
+
+        modelBuilder.Entity<IntegrationEventOutbox>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).IsRequired();
+            entity.Property(e => e.EventType).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.Payload).IsRequired();
+            entity.Property(e => e.CreatedAt).IsRequired();
         });
 
         base.OnModelCreating(modelBuilder);
