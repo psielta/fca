@@ -1173,6 +1173,23 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 | POST | `/api/v1/users/{id}/permissions` | Adicionar permissão ao usuário | `Users.ManagePermissions` |
 | DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão do usuário | `Users.ManagePermissions` |
 
+#### GET /api/v1/users
+
+Lista todos os usuários do tenant atual com suas roles e permissões.
+
+**Response (200 OK):**
+```json
+[
+  {
+    "id": "string",
+    "email": "user@example.com",
+    "fullName": "John Doe",
+    "roles": ["User"],
+    "permissions": ["TodoLists.View", "TodoLists.Create", ...]
+  }
+]
+```
+
 #### GET /api/v1/users/roles
 
 Retorna todas as roles disponíveis no sistema.

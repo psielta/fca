@@ -395,6 +395,11 @@ HTTP Response
 | POST | `/api/v1/users/{id}/permissions` | Adicionar permissão | `Users.ManagePermissions` |
 | DELETE | `/api/v1/users/{id}/permissions/{perm}` | Remover permissão | `Users.ManagePermissions` |
 
+**GET /api/v1/users** - Retorna lista de `UserSummaryDto` com roles e permissões:
+```json
+[{"id": "...", "email": "...", "fullName": "...", "roles": ["User"], "permissions": ["TodoLists.View", ...]}]
+```
+
 **GET /api/v1/users/roles** - Retorna `["Administrator", "User"]`
 
 **GET /api/v1/users/permissions** - Retorna lista de `PermissionDefinition`:

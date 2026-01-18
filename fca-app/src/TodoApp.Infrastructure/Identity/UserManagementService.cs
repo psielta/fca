@@ -18,7 +18,7 @@ public class UserManagementService(
     {
         var tenantId = currentUserService.TenantId;
 
-        var query = userManager.Users.AsNoTracking();
+        var query = userManager.Users.AsQueryable();
 
         // Filter by tenant if current user has a tenant
         if (tenantId.HasValue)
@@ -28,10 +28,24 @@ public class UserManagementService(
 
         var users = await query
             .OrderBy(u => u.FullName)
-            .Select(u => new UserSummaryDto(u.Id, u.Email!, u.FullName))
             .ToListAsync(ct);
 
-        return users;
+        var result = new List<UserSummaryDto>();
+
+        foreach (var user in users)
+        {
+            var roles = await userManager.GetRolesAsync(user);
+            var permissions = await GetUserPermissionsInternalAsync(user, roles);
+
+            result.Add(new UserSummaryDto(
+                user.Id,
+                user.Email!,
+                user.FullName,
+                roles.ToList(),
+                permissions));
+        }
+
+        return result;
     }
 
     public async Task<UserDto?> GetUserByIdAsync(string userId, CancellationToken ct = default)
