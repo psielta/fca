@@ -105,6 +105,10 @@ public static class DependencyInjection
         // Outbox Processor (hosted service)
         services.AddHostedService<OutboxProcessorService>();
 
+        // Kafka Consumer for client events (offline sync)
+        services.AddScoped<ClientEventProcessor>();
+        services.AddHostedService<KafkaConsumerService>();
+
         return services;
     }
 }

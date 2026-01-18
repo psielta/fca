@@ -195,6 +195,36 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.ToTable("integration_event_outbox", (string)null);
                 });
 
+            modelBuilder.Entity("TodoApp.Domain.Entities.ProcessedClientEvent", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_processed_client_events_client");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_processed_client_events_tenant");
+
+                    b.ToTable("processed_client_events", (string)null);
+                });
+
             modelBuilder.Entity("TodoApp.Domain.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
