@@ -259,6 +259,42 @@ public class CreateTodoListCommandValidator : AbstractValidator<CreateTodoListCo
 | `IIntegrationEvent` | `Application/Common/Events/IIntegrationEvent.cs` | Contrato de eventos de integração |
 | `IntegrationEventBase` | `Application/Common/Events/IIntegrationEvent.cs` | Base para eventos de integração |
 
+### AggregateRoot vs BaseEntity (Padrão DDD)
+
+> **Conceito DDD**: No Domain-Driven Design, um **Aggregate** é um cluster de entidades e value objects tratados como uma unidade. O **AggregateRoot** é a entidade principal que controla o acesso ao aggregate.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    AGGREGATE: TodoList                       │
+│  ┌───────────────────────────────────────────────────────┐  │
+│  │  TodoList (AggregateRoot)                             │  │
+│  │  ════════════════════════                             │  │
+│  │  • Ponto de entrada do aggregate                      │  │
+│  │  • Controla consistência interna                      │  │
+│  │  • Referenciado externamente por ID                   │  │
+│  │                                                       │  │
+│  │     ┌─────────────┐  ┌─────────────┐                 │  │
+│  │     │  TodoItem   │  │  TodoItem   │  (Entities)     │  │
+│  │     │  (Entity)   │  │  (Entity)   │                 │  │
+│  │     └─────────────┘  └─────────────┘                 │  │
+│  └───────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+| Classe | Herda de | Quando usar |
+|--------|----------|-------------|
+| `TodoList` | `AggregateRoot` | Entidade raiz - existe independentemente, é referenciada externamente |
+| `TodoItem` | `BaseEntity` | Entidade filha - pertence a um `TodoList`, não faz sentido existir sozinha |
+
+**Por que `TodoItem` herda de `BaseEntity` e não de `AggregateRoot`?**
+
+- `TodoItem` **pertence** a um `TodoList` (não existe sem ele)
+- Em DDD puro, operações em `TodoItem` deveriam passar pelo `TodoList`
+- `BaseEntity` já fornece: `Id`, `TenantId`, audit fields, soft-delete e **Domain Events**
+- `AggregateRoot` atualmente é apenas um **marcador semântico** (não adiciona funcionalidade extra)
+
+> **Nota**: A implementação atual permite acesso direto a `TodoItem` via API (`/api/v1/todoitems`), o que é um **desvio pragmático** do DDD puro para simplificar a API.
+
 ### ✅ OBRIGATÓRIO: Novas Entidades DEVEM Herdar de `AggregateRoot`
 
 ```csharp

@@ -81,6 +81,25 @@ O projeto segue os princípios de **Clean Architecture** com separação clara d
 - **DDD**: Domain-Driven Design com entidades ricas e value objects
 - **Clean Architecture**: Dependências apontam para o centro (Domain)
 
+### Padrão DDD: AggregateRoot vs Entity
+
+No Domain-Driven Design, um **Aggregate** é um cluster de entidades tratadas como uma unidade. O **AggregateRoot** é a entidade principal que controla o acesso.
+
+| Entidade | Herda de | Justificativa |
+|----------|----------|---------------|
+| `TodoList` | `AggregateRoot` | Entidade raiz - existe independentemente, referenciada externamente |
+| `TodoItem` | `BaseEntity` | Entidade filha - pertence a um `TodoList`, não existe sozinha |
+
+```
+AGGREGATE: TodoList
+┌────────────────────────────────────────┐
+│  TodoList (AggregateRoot)              │
+│  └── TodoItem[] (Entities)             │
+└────────────────────────────────────────┘
+```
+
+> **Nota**: `BaseEntity` já fornece Domain Events, audit fields e soft-delete. `AggregateRoot` é um marcador semântico. A API permite acesso direto a `TodoItem` como desvio pragmático do DDD puro.
+
 ### Fluxo de uma Requisição
 
 ```
