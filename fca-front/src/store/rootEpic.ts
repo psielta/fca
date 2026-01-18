@@ -2,15 +2,24 @@ import { combineEpics } from 'redux-observable';
 import type { Epic } from 'redux-observable';
 import type { RootState } from './rootReducer';
 import type { UnknownAction } from 'redux';
-
-// Importe seus epics aqui
-// import { exampleEpic } from '../features/example/exampleEpic';
+import {
+  loginEpic,
+  registerEpic,
+  loadUserOnAuthEpic,
+  loadUserEpic,
+  initAuthEpic,
+  logoutEpic,
+} from '../features/auth';
 
 export type RootEpic = Epic<UnknownAction, UnknownAction, RootState>;
 
 const rootEpic = combineEpics(
-  // Adicione seus epics aqui
-  // exampleEpic,
+  loginEpic,
+  registerEpic,
+  loadUserOnAuthEpic,
+  loadUserEpic,
+  initAuthEpic,
+  logoutEpic,
 );
 
 export default rootEpic;

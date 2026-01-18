@@ -1,4 +1,5 @@
-import axios, { AxiosInstance } from 'axios';
+import axios from 'axios';
+import type { AxiosInstance } from 'axios';
 
 // Configuração base do Axios
 export const apiClient: AxiosInstance = axios.create({
@@ -10,10 +11,10 @@ export const apiClient: AxiosInstance = axios.create({
   },
 });
 
-// Interceptor de request (ex: adicionar token de autenticação)
+// Interceptor de request (adicionar token de autenticação)
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    const token = localStorage.getItem('auth_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

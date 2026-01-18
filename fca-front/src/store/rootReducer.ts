@@ -1,13 +1,8 @@
 import { combineReducers } from '@reduxjs/toolkit';
-
-// Importe seus slices/reducers aqui
-// import exampleSlice from '../features/example/exampleSlice';
+import { authReducer } from '../features/auth';
 
 const rootReducer = combineReducers({
-  // Adicione seus reducers aqui
-  // example: exampleSlice,
-  // Placeholder para evitar reducer vazio
-  _placeholder: (state: null = null) => state,
+  auth: authReducer,
 });
 
 export type RootState = ReturnType<typeof rootReducer>;
