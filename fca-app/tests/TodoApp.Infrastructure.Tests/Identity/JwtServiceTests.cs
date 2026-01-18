@@ -10,6 +10,7 @@ public class JwtServiceTests
 {
     private readonly JwtService _service;
     private readonly IConfiguration _configuration;
+    private readonly Guid _testTenantId = Guid.NewGuid();
 
     public JwtServiceTests()
     {
@@ -39,7 +40,7 @@ public class JwtServiceTests
         var permissions = new List<string> { "TodoLists.View" };
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         token.Should().NotBeNullOrEmpty();
@@ -58,7 +59,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -67,6 +68,7 @@ public class JwtServiceTests
         jwtToken.Claims.Should().Contain(c => c.Type == ClaimTypes.NameIdentifier && c.Value == userId);
         jwtToken.Claims.Should().Contain(c => c.Type == ClaimTypes.Email && c.Value == email);
         jwtToken.Claims.Should().Contain(c => c.Type == ClaimTypes.Name && c.Value == fullName);
+        jwtToken.Claims.Should().Contain(c => c.Type == "tenant_id" && c.Value == _testTenantId.ToString());
         jwtToken.Claims.Should().Contain(c => c.Type == JwtRegisteredClaimNames.Jti);
     }
 
@@ -81,7 +83,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -105,7 +107,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -126,7 +128,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -146,7 +148,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -167,7 +169,7 @@ public class JwtServiceTests
         var beforeGeneration = DateTime.UtcNow;
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -188,8 +190,8 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token1 = _service.GenerateToken(userId, email, fullName, roles, permissions);
-        var token2 = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token1 = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
+        var token2 = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -213,7 +215,7 @@ public class JwtServiceTests
         var permissions = new List<string> { "TodoLists.View", "TodoLists.Create", "TodoItems.View" };
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -237,7 +239,7 @@ public class JwtServiceTests
         var permissions = new List<string>();
 
         // Act
-        var token = _service.GenerateToken(userId, email, fullName, roles, permissions);
+        var token = _service.GenerateToken(userId, email, fullName, _testTenantId, roles, permissions);
 
         // Assert
         var handler = new JwtSecurityTokenHandler();
@@ -245,6 +247,29 @@ public class JwtServiceTests
 
         var permissionClaims = jwtToken.Claims.Where(c => c.Type == "permission").ToList();
         permissionClaims.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GenerateToken_ShouldContainTenantIdClaim()
+    {
+        // Arrange
+        var userId = Guid.NewGuid().ToString();
+        var email = "test@example.com";
+        var fullName = "Test User";
+        var tenantId = Guid.NewGuid();
+        var roles = new List<string> { "User" };
+        var permissions = new List<string>();
+
+        // Act
+        var token = _service.GenerateToken(userId, email, fullName, tenantId, roles, permissions);
+
+        // Assert
+        var handler = new JwtSecurityTokenHandler();
+        var jwtToken = handler.ReadJwtToken(token);
+
+        var tenantIdClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "tenant_id");
+        tenantIdClaim.Should().NotBeNull();
+        tenantIdClaim!.Value.Should().Be(tenantId.ToString());
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public class AuthControllerTests : IntegrationTestBase
     [Fact]
     public async Task Register_WithValidData_ShouldReturnRolesAndPermissions()
     {
-        // Arrange
+        // Arrange - Register user without tenant info (will create new tenant and become Administrator)
         var command = new RegisterCommand(
             Faker.Internet.Email(),
             "Test@123456",
@@ -58,12 +58,86 @@ public class AuthControllerTests : IntegrationTestBase
         var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
         result.Should().NotBeNull();
         result!.Roles.Should().NotBeNull();
-        result.Roles.Should().Contain("User");
-        result.Permissions.Should().NotBeNull();
+        // First user in a new tenant becomes Administrator
+        result.Roles.Should().Contain("Administrator");
+        result.Tenant.Should().NotBeNull();
+        result.Tenant.Id.Should().NotBeEmpty();
+        result.Tenant.Name.Should().NotBeNullOrEmpty();
+        result.Tenant.Slug.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Register_InExistingTenant_SecondUser_ShouldHaveUserRole()
+    {
+        // Arrange - First user creates tenant and becomes Administrator
+        var tenantName = Faker.Company.CompanyName();
+        var firstUser = await RegisterUserInNewTenantAsync(tenantName: tenantName);
+
+        // Act - Register second user in the same tenant
+        var secondUserEmail = Faker.Internet.Email();
+        var command = new RegisterCommand(
+            secondUserEmail,
+            "Test@123456",
+            Faker.Name.FullName(),
+            null,
+            firstUser.Tenant.Slug);
+
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        result.Should().NotBeNull();
+        result!.Roles.Should().Contain("User");
         result.Permissions.Should().Contain("TodoLists.View");
         result.Permissions.Should().Contain("TodoLists.Create");
         result.Permissions.Should().Contain("TodoItems.View");
         result.Permissions.Should().Contain("TodoItems.Create");
+        result.Tenant.Id.Should().Be(firstUser.Tenant.Id);
+    }
+
+    [Fact]
+    public async Task Register_WithTenantName_ShouldCreateNewTenant()
+    {
+        // Arrange
+        var tenantName = "My Test Company";
+        var command = new RegisterCommand(
+            Faker.Internet.Email(),
+            "Test@123456",
+            Faker.Name.FullName(),
+            tenantName);
+
+        // Act
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        result.Should().NotBeNull();
+        result!.Tenant.Should().NotBeNull();
+        result.Tenant.Name.Should().Be(tenantName);
+        result.Tenant.Slug.Should().Contain("my-test-company");
+        result.Roles.Should().Contain("Administrator");
+    }
+
+    [Fact]
+    public async Task Register_WithInvalidTenantSlug_ShouldReturn422()
+    {
+        // Arrange
+        var command = new RegisterCommand(
+            Faker.Internet.Email(),
+            "Test@123456",
+            Faker.Name.FullName(),
+            null,
+            "non-existent-tenant-slug");
+
+        // Act
+        var response = await Client.PostAsJsonAsync("/api/v1/auth/register", command);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]
@@ -201,12 +275,15 @@ public class AuthControllerTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Login_WithValidCredentials_ShouldReturnRolesAndPermissions()
+    public async Task Login_WithValidCredentials_ShouldReturnRolesAndTenantInfo()
     {
-        // Arrange
+        // Arrange - Create tenant first, then second user to test User role
+        var tenantName = Faker.Company.CompanyName();
+        var firstUser = await RegisterUserInNewTenantAsync(tenantName: tenantName);
+
         var email = Faker.Internet.Email();
         var password = "Test@123456";
-        await RegisterUserAsync(email, password);
+        await RegisterUserInExistingTenantAsync(firstUser.Tenant.Slug, email, password);
 
         var command = new LoginCommand(email, password);
 
@@ -225,6 +302,8 @@ public class AuthControllerTests : IntegrationTestBase
         result.Permissions.Should().Contain("TodoLists.Create");
         result.Permissions.Should().Contain("TodoItems.View");
         result.Permissions.Should().Contain("TodoItems.Create");
+        result.Tenant.Should().NotBeNull();
+        result.Tenant.Id.Should().Be(firstUser.Tenant.Id);
     }
 
     [Fact]
@@ -287,12 +366,15 @@ public class AuthControllerTests : IntegrationTestBase
     #region GetMe Tests
 
     [Fact]
-    public async Task GetMe_WithValidToken_ShouldReturnCurrentUser()
+    public async Task GetMe_WithValidToken_ShouldReturnCurrentUserWithTenantInfo()
     {
-        // Arrange
+        // Arrange - Create a tenant, then second user to test User role
+        var tenantName = Faker.Company.CompanyName();
+        var firstUser = await RegisterUserInNewTenantAsync(tenantName: tenantName);
+
         var email = Faker.Internet.Email();
         var fullName = Faker.Name.FullName();
-        var authResponse = await RegisterUserAsync(email, fullName: fullName);
+        var authResponse = await RegisterUserInExistingTenantAsync(firstUser.Tenant.Slug, email, fullName: fullName);
         SetAuthorizationHeader(authResponse.Token);
 
         // Act
@@ -312,13 +394,16 @@ public class AuthControllerTests : IntegrationTestBase
         result.Permissions.Should().Contain("TodoLists.View");
         result.Permissions.Should().Contain("TodoLists.Create");
         result.IsAdministrator.Should().BeFalse();
+        result.Tenant.Should().NotBeNull();
+        result.Tenant.Id.Should().Be(firstUser.Tenant.Id);
     }
 
     [Fact]
     public async Task GetMe_AsAdmin_ShouldReturnAllPermissionsAndIsAdministratorTrue()
     {
-        // Arrange
-        var authResponse = await LoginAsAdminAsync();
+        // Arrange - Create a fresh admin user (first user in new tenant)
+        var adminEmail = Faker.Internet.Email();
+        var authResponse = await RegisterUserInNewTenantAsync(adminEmail);
         SetAuthorizationHeader(authResponse.Token);
 
         // Act
@@ -329,7 +414,7 @@ public class AuthControllerTests : IntegrationTestBase
 
         var result = await response.Content.ReadFromJsonAsync<CurrentUserResponse>();
         result.Should().NotBeNull();
-        result!.Email.Should().Be(AdminEmail);
+        result!.Email.Should().Be(adminEmail);
         result.Roles.Should().Contain("Administrator");
         result.IsAdministrator.Should().BeTrue();
         result.Permissions.Should().NotBeNull();
@@ -337,6 +422,8 @@ public class AuthControllerTests : IntegrationTestBase
         result.Permissions.Should().Contain("TodoLists.Create");
         result.Permissions.Should().Contain("Users.ManageRoles");
         result.Permissions.Should().Contain("Users.ManagePermissions");
+        result.Tenant.Should().NotBeNull();
+        result.Tenant.Id.Should().NotBeEmpty();
     }
 
     [Fact]

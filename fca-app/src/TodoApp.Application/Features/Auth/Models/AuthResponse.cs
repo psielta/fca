@@ -9,6 +9,7 @@ namespace TodoApp.Application.Features.Auth.Models;
 /// <param name="ExpiresAt">Data e hora de expiração do token</param>
 /// <param name="Roles">Roles atribuídas ao usuário</param>
 /// <param name="Permissions">Permissões do usuário</param>
+/// <param name="Tenant">Informações do tenant associado ao usuário</param>
 /// <param name="TokenType">Tipo do token (padrão: Bearer)</param>
 public record AuthResponse(
     string Token,
@@ -17,4 +18,5 @@ public record AuthResponse(
     DateTime ExpiresAt,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions,
+    TenantInfo Tenant,
     string TokenType = "Bearer");

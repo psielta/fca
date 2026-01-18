@@ -37,7 +37,7 @@ Documentação técnica para agentes de IA (como Claude) trabalharem efetivament
 | Tests | xUnit + FluentAssertions + Testcontainers | - |
 | Observability | Serilog + OpenTelemetry + Seq | - |
 
-### Arquitetura: Clean Architecture + CQRS
+### Arquitetura: Clean Architecture + CQRS + Multi-Tenancy
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -56,6 +56,27 @@ Documentação técnica para agentes de IA (como Claude) trabalharem efetivament
 ```
 
 **Regra de Dependência**: Camadas internas não conhecem camadas externas. Domain não tem dependências. Application depende apenas de Domain.
+
+### Multi-Tenancy
+
+| Aspecto | Implementação |
+|---------|---------------|
+| **Estratégia** | Tenant-per-row (`tenant_id` em todas as entidades) |
+| **Isolamento** | Global Query Filters no EF Core |
+| **Identificação** | Claim `tenant_id` no JWT token |
+| **Administração** | Primeiro usuário de cada tenant = Administrator |
+
+**Arquivos Críticos para Multi-Tenancy:**
+
+| Arquivo | Responsabilidade |
+|---------|------------------|
+| `Domain/Entities/Tenant.cs` | Entidade Tenant (Id, Name, Slug, IsActive) |
+| `Domain/Common/BaseEntity.cs` | Contém `TenantId` herdado por todas entidades |
+| `Infrastructure/Data/ApplicationDbContext.cs` | Global Query Filters por tenant |
+| `Infrastructure/Data/Interceptors/AuditableEntityInterceptor.cs` | Auto-preenche TenantId |
+| `Infrastructure/Identity/ApplicationUser.cs` | Contém `TenantId` |
+| `Infrastructure/Services/CurrentUserService.cs` | Extrai TenantId do JWT |
+| `Infrastructure/Identity/JwtService.cs` | Inclui `tenant_id` claim no token |
 
 ---
 
@@ -313,7 +334,9 @@ HTTP Response
 {
   "email": "user@example.com",
   "password": "Test@123456",
-  "fullName": "John Doe"
+  "fullName": "John Doe",
+  "tenantName": "Minha Empresa",    // Opcional: cria novo tenant
+  "tenantSlug": "empresa-existente" // Opcional: junta a tenant existente
 }
 
 // Response 200 OK
@@ -321,7 +344,15 @@ HTTP Response
   "token": "eyJhbG...",
   "email": "user@example.com",
   "fullName": "John Doe",
-  "expiresAt": "2024-01-01T12:00:00Z"
+  "expiresAt": "2024-01-01T12:00:00Z",
+  "roles": ["Administrator"],
+  "permissions": ["TodoLists.View", "TodoLists.Create", ...],
+  "tenant": {
+    "id": "uuid",
+    "name": "Minha Empresa",
+    "slug": "minha-empresa"
+  },
+  "tokenType": "Bearer"
 }
 ```
 
@@ -439,11 +470,16 @@ O sistema implementa autorização baseada em **Roles** e **Permissões** granul
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Primeiro Usuário Registrado
+### Primeiro Usuário por Tenant
 
-> ⚠️ **IMPORTANTE**: O primeiro usuário a se registrar no sistema automaticamente recebe a role `Administrator`.
+> ⚠️ **IMPORTANTE**: O primeiro usuário a se registrar **em cada tenant** automaticamente recebe a role `Administrator`.
 
-Isso permite que o administrador inicial configure o sistema e gerencie outros usuários. Usuários subsequentes recebem a role `User` com permissões padrão.
+Isso permite que cada organização tenha seu próprio administrador inicial. Usuários subsequentes no mesmo tenant recebem a role `User` com permissões padrão.
+
+**Fluxo de Registro:**
+- `tenantSlug` fornecido → junta ao tenant existente (role `User`)
+- `tenantName` fornecido → cria novo tenant (role `Administrator`)
+- Nenhum → cria tenant automático (role `Administrator`)
 
 ### Roles
 
@@ -553,7 +589,7 @@ public async Task<IActionResult> AddRole(string id, AddRoleRequest request)
 }
 ```
 
-### Estrutura do JWT com Permissões
+### Estrutura do JWT com Permissões e Tenant
 
 ```json
 {
@@ -561,6 +597,7 @@ public async Task<IActionResult> AddRole(string id, AddRoleRequest request)
     "sub": "user-guid",
     "email": "user@example.com",
     "name": "User Name",
+    "tenant_id": "tenant-guid",
     "role": ["User"],
     "permission": [
       "TodoLists.View",
@@ -571,6 +608,8 @@ public async Task<IActionResult> AddRole(string id, AddRoleRequest request)
   }
 }
 ```
+
+> **Nota**: O claim `tenant_id` é extraído pelo `CurrentUserService` e usado pelos Global Query Filters para isolamento de dados.
 
 ### Fluxo de Verificação
 
@@ -610,15 +649,18 @@ Request com JWT
 | POST | `/api/v1/users/{id}/permissions` | `Users.ManagePermissions` |
 | DELETE | `/api/v1/users/{id}/permissions/{perm}` | `Users.ManagePermissions` |
 
-### Validações de Segurança
+### Validações de Segurança (Scoped por Tenant)
 
 | Validação | Comportamento |
 |-----------|---------------|
 | Auto-exclusão | Usuário não pode excluir a si mesmo |
-| Último admin | Não pode excluir último usuário com role Administrator |
-| Última role admin | Não pode remover role Administrator do último admin |
+| Último admin do tenant | Não pode excluir último usuário com role Administrator **no tenant** |
+| Última role admin do tenant | Não pode remover role Administrator do último admin **do tenant** |
+| Isolamento de dados | Usuário só vê/gerencia usuários do seu próprio tenant |
 | Role válida | Só aceita roles definidas em `Roles.All` |
 | Permissão válida | Só aceita permissões definidas em `Permissions.All` |
+
+> **Nota**: A verificação de "último admin" é por tenant, não global. Cada tenant deve ter pelo menos um Administrator.
 
 ### Arquivos Importantes
 
@@ -694,11 +736,23 @@ Configurado via `appsettings.json`:
 
 ```
 ┌─────────────────────────────────┐
+│            tenants              │
+├─────────────────────────────────┤
+│ id (PK, uuid)                   │
+│ name (varchar 200)              │
+│ slug (varchar 200, unique)      │
+│ is_active (boolean)             │
+│ created_at (timestamp)          │
+└─────────────────────────────────┘
+              │ 1:N
+              ▼
+┌─────────────────────────────────┐
 │          AspNetUsers            │
 ├─────────────────────────────────┤
 │ Id (PK, nvarchar)               │
 │ UserName, Email, FullName       │
 │ PasswordHash, ...               │
+│ tenant_id (FK → tenants)        │
 └─────────────────────────────────┘
               │ 1:N
               ▼
@@ -709,6 +763,7 @@ Configurado via `appsettings.json`:
 │ title (varchar 200)             │
 │ description (text, nullable)    │
 │ user_id (FK → AspNetUsers)      │
+│ tenant_id (FK → tenants)        │
 │ created_at, created_by          │
 │ updated_at, updated_by          │
 └─────────────────────────────────┘
@@ -725,10 +780,13 @@ Configurado via `appsettings.json`:
 │ due_date (timestamp, nullable)  │
 │ priority (int: 0-3)             │
 │ todo_list_id (FK → todo_lists)  │
+│ tenant_id (FK → tenants)        │
 │ created_at, created_by          │
 │ updated_at, updated_by          │
 └─────────────────────────────────┘
 ```
+
+> **Nota**: O `tenant_id` está em `BaseEntity` e é preenchido automaticamente. Global Query Filters garantem isolamento.
 
 ### Convenções
 

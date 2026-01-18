@@ -16,8 +16,17 @@ public class UserManagementService(
 
     public async Task<IReadOnlyList<UserSummaryDto>> GetAllUsersAsync(CancellationToken ct = default)
     {
-        var users = await userManager.Users
-            .AsNoTracking()
+        var tenantId = currentUserService.TenantId;
+
+        var query = userManager.Users.AsNoTracking();
+
+        // Filter by tenant if current user has a tenant
+        if (tenantId.HasValue)
+        {
+            query = query.Where(u => u.TenantId == tenantId.Value);
+        }
+
+        var users = await query
             .OrderBy(u => u.FullName)
             .Select(u => new UserSummaryDto(u.Id, u.Email!, u.FullName))
             .ToListAsync(ct);
@@ -29,6 +38,11 @@ public class UserManagementService(
     {
         var user = await userManager.FindByIdAsync(userId);
         if (user == null)
+            return null;
+
+        // Verify user belongs to the same tenant
+        var tenantId = currentUserService.TenantId;
+        if (tenantId.HasValue && user.TenantId != tenantId.Value)
             return null;
 
         var roles = await userManager.GetRolesAsync(user);
@@ -53,12 +67,20 @@ public class UserManagementService(
             });
         }
 
+        // Get current user's tenant - new users are created in the same tenant
+        var tenantId = currentUserService.TenantId
+            ?? throw new ValidationException(new Dictionary<string, string[]>
+            {
+                { "TenantId", ["Não é possível criar usuário sem estar associado a um tenant."] }
+            });
+
         var user = new ApplicationUser
         {
             UserName = email,
             Email = email,
             FullName = fullName,
-            EmailConfirmed = true
+            EmailConfirmed = true,
+            TenantId = tenantId
         };
 
         var result = await userManager.CreateAsync(user, password);
@@ -79,8 +101,7 @@ public class UserManagementService(
 
     public async Task UpdateUserAsync(string userId, string fullName, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         user.FullName = fullName;
         var result = await userManager.UpdateAsync(user);
@@ -96,8 +117,7 @@ public class UserManagementService(
 
     public async Task DeleteUserAsync(string userId, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         // Prevent self-deletion
         if (userId == currentUserService.UserId)
@@ -108,16 +128,17 @@ public class UserManagementService(
             });
         }
 
-        // Prevent deletion of last admin
+        // Prevent deletion of last admin in tenant
         var isAdmin = await userManager.IsInRoleAsync(user, Roles.Administrator);
         if (isAdmin)
         {
             var adminUsers = await userManager.GetUsersInRoleAsync(Roles.Administrator);
-            if (adminUsers.Count <= 1)
+            var tenantAdminCount = adminUsers.Count(u => u.TenantId == user.TenantId);
+            if (tenantAdminCount <= 1)
             {
                 throw new ValidationException(new Dictionary<string, string[]>
                 {
-                    { "Id", ["Não é possível excluir o último administrador."] }
+                    { "Id", ["Não é possível excluir o último administrador do tenant."] }
                 });
             }
         }
@@ -134,8 +155,7 @@ public class UserManagementService(
 
     public async Task<IReadOnlyList<string>> GetUserRolesAsync(string userId, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         var roles = await userManager.GetRolesAsync(user);
         return roles.ToList();
@@ -143,8 +163,7 @@ public class UserManagementService(
 
     public async Task AddRoleToUserAsync(string userId, string roleName, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         // Validate role exists
         if (!Roles.All.Contains(roleName))
@@ -176,8 +195,7 @@ public class UserManagementService(
 
     public async Task RemoveRoleFromUserAsync(string userId, string roleName, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         var isInRole = await userManager.IsInRoleAsync(user, roleName);
         if (!isInRole)
@@ -188,15 +206,16 @@ public class UserManagementService(
             });
         }
 
-        // Prevent removing last admin role
+        // Prevent removing last admin role in tenant
         if (roleName == Roles.Administrator)
         {
             var adminUsers = await userManager.GetUsersInRoleAsync(Roles.Administrator);
-            if (adminUsers.Count <= 1)
+            var tenantAdminCount = adminUsers.Count(u => u.TenantId == user.TenantId);
+            if (tenantAdminCount <= 1)
             {
                 throw new ValidationException(new Dictionary<string, string[]>
                 {
-                    { "RoleName", ["Não é possível remover a role de administrador do último administrador."] }
+                    { "RoleName", ["Não é possível remover a role de administrador do último administrador do tenant."] }
                 });
             }
         }
@@ -213,8 +232,7 @@ public class UserManagementService(
 
     public async Task<IReadOnlyList<string>> GetUserPermissionsAsync(string userId, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         var roles = await userManager.GetRolesAsync(user);
         return await GetUserPermissionsInternalAsync(user, roles);
@@ -222,8 +240,7 @@ public class UserManagementService(
 
     public async Task AddPermissionToUserAsync(string userId, string permission, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         // Validate permission exists
         if (!Permissions.All.Contains(permission))
@@ -255,8 +272,7 @@ public class UserManagementService(
 
     public async Task RemovePermissionFromUserAsync(string userId, string permission, CancellationToken ct = default)
     {
-        var user = await userManager.FindByIdAsync(userId)
-            ?? throw new NotFoundException("User", userId);
+        var user = await GetUserInTenantAsync(userId);
 
         var claims = await userManager.GetClaimsAsync(user);
         var claim = claims.FirstOrDefault(c => c.Type == PermissionClaimType && c.Value == permission);
@@ -306,5 +322,23 @@ public class UserManagementService(
         }
 
         return permissions.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Gets a user by ID and validates they belong to the current user's tenant
+    /// </summary>
+    private async Task<ApplicationUser> GetUserInTenantAsync(string userId)
+    {
+        var user = await userManager.FindByIdAsync(userId)
+            ?? throw new NotFoundException("User", userId);
+
+        // Verify user belongs to the same tenant
+        var tenantId = currentUserService.TenantId;
+        if (tenantId.HasValue && user.TenantId != tenantId.Value)
+        {
+            throw new NotFoundException("User", userId);
+        }
+
+        return user;
     }
 }

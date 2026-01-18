@@ -167,12 +167,15 @@ namespace TodoApp.Domain.Common;
 public abstract class BaseEntity
 {
     public Guid Id { get; protected set; }
+    public Guid TenantId { get; protected set; }  // Multi-tenancy: isolamento por tenant
     public DateTime CreatedAt { get; set; }
     public string? CreatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
 }
 ```
+
+> **Nota**: O `TenantId` é automaticamente preenchido pelo `AuditableEntityInterceptor` e usado pelos Global Query Filters para isolamento de dados.
 
 ### TodoList.cs
 
@@ -351,6 +354,7 @@ namespace TodoApp.Application.Common.Interfaces;
 public interface ICurrentUserService
 {
     string? UserId { get; }
+    Guid? TenantId { get; }  // Multi-tenancy: extraído do claim "tenant_id" do JWT
     bool IsAuthenticated { get; }
 }
 ```
@@ -576,6 +580,47 @@ public class ApplicationUser : IdentityUser
 {
     public string FullName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Multi-tenancy
+    public Guid TenantId { get; set; }
+    public virtual Tenant Tenant { get; set; } = null!;
+}
+```
+
+### Tenant.cs
+
+```csharp
+namespace TodoApp.Domain.Entities;
+
+public class Tenant
+{
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string Slug { get; private set; } = string.Empty;  // Único, usado para identificação
+    public DateTime CreatedAt { get; private set; }
+    public bool IsActive { get; private set; } = true;
+
+    private Tenant() { }
+
+    public static Tenant Create(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("Nome do tenant é obrigatório");
+
+        return new Tenant
+        {
+            Id = Guid.NewGuid(),
+            Name = name.Trim(),
+            Slug = GenerateSlug(name),
+            CreatedAt = DateTime.UtcNow
+        };
+    }
+
+    private static string GenerateSlug(string name) =>
+        name.ToLowerInvariant()
+            .Replace(" ", "-")
+            .Replace(".", "")
+            + "-" + Guid.NewGuid().ToString("N")[..8];
 }
 ```
 
@@ -584,18 +629,21 @@ public class ApplicationUser : IdentityUser
 ```csharp
 namespace TodoApp.Infrastructure.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+public class ApplicationDbContext(
+    DbContextOptions<ApplicationDbContext> options,
+    ICurrentUserService currentUser)
     : IdentityDbContext<ApplicationUser>(options), IApplicationDbContext
 {
+    public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TodoList> TodoLists => Set<TodoList>();
     public DbSet<TodoItem> TodoItems => Set<TodoItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        
+
         builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
-        
+
         // Renomear tabelas do Identity para snake_case (convenção PostgreSQL)
         builder.Entity<ApplicationUser>(e => e.ToTable("users"));
         builder.Entity<IdentityRole>(e => e.ToTable("roles"));
@@ -604,9 +652,23 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<IdentityUserLogin<string>>(e => e.ToTable("user_logins"));
         builder.Entity<IdentityRoleClaim<string>>(e => e.ToTable("role_claims"));
         builder.Entity<IdentityUserToken<string>>(e => e.ToTable("user_tokens"));
+
+        // ==========================================
+        // MULTI-TENANCY: Global Query Filters
+        // ==========================================
+        // Todas as queries são automaticamente filtradas pelo tenant do usuário logado
+        var tenantId = currentUser.TenantId;
+
+        builder.Entity<TodoList>()
+            .HasQueryFilter(x => !tenantId.HasValue || x.TenantId == tenantId.Value);
+
+        builder.Entity<TodoItem>()
+            .HasQueryFilter(x => !tenantId.HasValue || x.TenantId == tenantId.Value);
     }
 }
 ```
+
+> **Nota**: Os Global Query Filters garantem que usuários de um tenant nunca vejam dados de outro tenant. O filtro é aplicado automaticamente em todas as queries, incluindo relacionamentos.
 
 ### TodoListConfiguration.cs
 
@@ -638,6 +700,7 @@ public class TodoListConfiguration : IEntityTypeConfiguration<TodoList>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.UserId);
+        builder.HasIndex(x => x.TenantId);  // Multi-tenancy: índice para performance
     }
 }
 ```
@@ -669,6 +732,7 @@ public class TodoItemConfiguration : IEntityTypeConfiguration<TodoItem>
         builder.HasIndex(x => x.TodoListId);
         builder.HasIndex(x => x.IsCompleted);
         builder.HasIndex(x => new { x.TodoListId, x.IsCompleted });
+        builder.HasIndex(x => x.TenantId);  // Multi-tenancy: índice para performance
     }
 }
 ```
@@ -684,7 +748,7 @@ public class AuditableEntityInterceptor(
     : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(
-        DbContextEventData eventData, 
+        DbContextEventData eventData,
         InterceptionResult<int> result)
     {
         UpdateEntities(eventData.Context);
@@ -692,8 +756,8 @@ public class AuditableEntityInterceptor(
     }
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-        DbContextEventData eventData, 
-        InterceptionResult<int> result, 
+        DbContextEventData eventData,
+        InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
         UpdateEntities(eventData.Context);
@@ -710,6 +774,12 @@ public class AuditableEntityInterceptor(
             {
                 entry.Entity.CreatedBy = currentUser.UserId;
                 entry.Entity.CreatedAt = dateTime.UtcNow;
+
+                // Multi-tenancy: auto-preenche TenantId para novas entidades
+                if (entry.Entity.TenantId == Guid.Empty && currentUser.TenantId.HasValue)
+                {
+                    entry.Property(nameof(BaseEntity.TenantId)).CurrentValue = currentUser.TenantId.Value;
+                }
             }
 
             if (entry.State is EntityState.Added or EntityState.Modified)
@@ -722,6 +792,8 @@ public class AuditableEntityInterceptor(
 }
 ```
 
+> **Nota**: O interceptor garante que toda nova entidade tenha o `TenantId` do usuário logado, evitando erros de integridade.
+
 ### JwtService.cs
 
 ```csharp
@@ -729,12 +801,16 @@ namespace TodoApp.Infrastructure.Identity;
 
 public interface IJwtService
 {
-    string GenerateToken(ApplicationUser user, IList<string> roles);
+    string GenerateToken(ApplicationUser user, Guid tenantId, IList<string> roles, IList<string> permissions);
 }
 
 public class JwtService(IConfiguration configuration) : IJwtService
 {
-    public string GenerateToken(ApplicationUser user, IList<string> roles)
+    public string GenerateToken(
+        ApplicationUser user,
+        Guid tenantId,
+        IList<string> roles,
+        IList<string> permissions)
     {
         var jwtSettings = configuration.GetSection("JwtSettings");
         var key = new SymmetricSecurityKey(
@@ -745,10 +821,15 @@ public class JwtService(IConfiguration configuration) : IJwtService
             new(ClaimTypes.NameIdentifier, user.Id),
             new(ClaimTypes.Email, user.Email!),
             new(ClaimTypes.Name, user.FullName),
+            new("tenant_id", tenantId.ToString()),  // Multi-tenancy: inclui tenant no token
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
+        // Adiciona roles
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+
+        // Adiciona permissions
+        claims.AddRange(permissions.Select(perm => new Claim("permission", perm)));
 
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
@@ -763,6 +844,8 @@ public class JwtService(IConfiguration configuration) : IJwtService
     }
 }
 ```
+
+> **Nota**: O claim `tenant_id` é extraído pelo `CurrentUserService` e usado para isolamento multi-tenant.
 
 ### DependencyInjection.cs (Infrastructure)
 

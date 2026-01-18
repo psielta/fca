@@ -7,9 +7,24 @@ using TodoApp.Infrastructure.Identity;
 
 namespace TodoApp.Infrastructure.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
-    : IdentityDbContext<ApplicationUser>(options), IApplicationDbContext
+public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbContext
 {
+    private readonly ICurrentUserService? _currentUser;
+
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+        : base(options)
+    {
+    }
+
+    public ApplicationDbContext(
+        DbContextOptions<ApplicationDbContext> options,
+        ICurrentUserService currentUser)
+        : base(options)
+    {
+        _currentUser = currentUser;
+    }
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TodoList> TodoLists => Set<TodoList>();
     public DbSet<TodoItem> TodoItems => Set<TodoItem>();
 
@@ -27,5 +42,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<IdentityUserLogin<string>>(e => e.ToTable("user_logins"));
         builder.Entity<IdentityRoleClaim<string>>(e => e.ToTable("role_claims"));
         builder.Entity<IdentityUserToken<string>>(e => e.ToTable("user_tokens"));
+
+        // Global query filters para multi-tenancy
+        builder.Entity<TodoList>()
+            .HasQueryFilter(x => _currentUser == null ||
+                                 _currentUser.TenantId == null ||
+                                 x.TenantId == _currentUser.TenantId);
+
+        builder.Entity<TodoItem>()
+            .HasQueryFilter(x => _currentUser == null ||
+                                 _currentUser.TenantId == null ||
+                                 x.TenantId == _currentUser.TenantId);
     }
 }

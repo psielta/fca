@@ -7,8 +7,18 @@ namespace TodoApp.Infrastructure.Services;
 public class CurrentUserService(IHttpContextAccessor httpContextAccessor) : ICurrentUserService
 {
     private const string PermissionClaimType = "permission";
+    private const string TenantIdClaimType = "tenant_id";
 
     public string? UserId => httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    public Guid? TenantId
+    {
+        get
+        {
+            var tenantIdClaim = httpContextAccessor.HttpContext?.User?.FindFirstValue(TenantIdClaimType);
+            return Guid.TryParse(tenantIdClaim, out var tenantId) ? tenantId : null;
+        }
+    }
 
     public bool IsAuthenticated => UserId != null;
 

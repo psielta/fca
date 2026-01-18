@@ -23,8 +23,17 @@ public class TodoItemConfiguration : IEntityTypeConfiguration<TodoItem>
             .HasConversion<string>()
             .HasMaxLength(20);
 
+        builder.Property(x => x.TenantId)
+            .IsRequired();
+
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(x => x.TodoListId);
         builder.HasIndex(x => x.IsCompleted);
         builder.HasIndex(x => new { x.TodoListId, x.IsCompleted });
+        builder.HasIndex(x => x.TenantId);
     }
 }

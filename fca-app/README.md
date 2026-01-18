@@ -9,6 +9,7 @@ API RESTful para gerenciamento de tarefas construída com .NET 10, seguindo os p
 - [Estrutura do Projeto](#estrutura-do-projeto)
 - [Configuração e Execução](#configuração-e-execução)
 - [Observabilidade](#observabilidade)
+- [Multi-Tenancy](#multi-tenancy)
 - [Autenticação](#autenticação)
 - [Segurança](#segurança)
 - [Versionamento da API](#versionamento-da-api)
@@ -440,6 +441,150 @@ curl http://localhost:5000/metrics
 
 ---
 
+## Multi-Tenancy
+
+A API implementa um sistema completo de multi-tenancy para isolamento de dados entre organizações.
+
+### Arquitetura Multi-Tenant
+
+| Aspecto | Implementação |
+|---------|---------------|
+| **Estratégia** | Tenant-per-row (coluna `tenant_id` em todas as entidades) |
+| **Isolamento** | Global Query Filters no EF Core |
+| **Identificação** | Claim `tenant_id` no JWT token |
+| **Administração** | Primeiro usuário de cada tenant se torna Administrator |
+
+### Entidade Tenant
+
+```csharp
+public class Tenant
+{
+    public Guid Id { get; private set; }
+    public string Name { get; private set; }      // Ex: "Minha Empresa"
+    public string Slug { get; private set; }      // Ex: "minha-empresa" (único)
+    public DateTime CreatedAt { get; private set; }
+    public bool IsActive { get; private set; }
+}
+```
+
+### Fluxo de Registro com Tenant
+
+```
+POST /api/v1/auth/register
+{
+  "email": "user@example.com",
+  "password": "Password123!",
+  "fullName": "John Doe",
+  "tenantName": "Minha Empresa",     // Opcional: cria novo tenant
+  "tenantSlug": "empresa-existente"  // Opcional: junta a tenant existente
+}
+```
+
+**Lógica de criação:**
+
+| Cenário | Comportamento |
+|---------|---------------|
+| `tenantSlug` fornecido | Usuário se junta ao tenant existente (recebe role `User`) |
+| `tenantName` fornecido | Cria novo tenant com slug gerado (usuário recebe role `Administrator`) |
+| Nenhum fornecido | Cria tenant automático baseado no nome do usuário |
+
+### First-User-Is-Admin (por Tenant)
+
+> ⚠️ **IMPORTANTE**: O primeiro usuário registrado **em cada tenant** automaticamente recebe a role `Administrator`.
+
+- Primeiro usuário do tenant → role `Administrator` (acesso total)
+- Demais usuários → role `User` (permissões padrão)
+
+Este comportamento é por tenant, não global. Cada empresa/organização tem seu próprio administrador inicial.
+
+### Isolamento Automático de Dados
+
+O isolamento é garantido por **Global Query Filters** do EF Core:
+
+```csharp
+// Todas as queries automaticamente filtram por tenant
+builder.Entity<TodoList>()
+    .HasQueryFilter(x => x.TenantId == _currentUser.TenantId);
+
+// Exemplo de query que é automaticamente filtrada
+var lists = await context.TodoLists.ToListAsync();
+// SQL gerado: SELECT * FROM todo_lists WHERE tenant_id = @currentTenantId
+```
+
+**Garantias:**
+- Usuários do Tenant A **nunca** veem dados do Tenant B
+- O filtro é aplicado automaticamente em todas as queries
+- Não há possibilidade de "esquecer" o filtro em uma query
+
+### TenantId em BaseEntity
+
+Todas as entidades de domínio herdam de `BaseEntity` que inclui `TenantId`:
+
+```csharp
+public abstract class BaseEntity
+{
+    public Guid Id { get; protected set; }
+    public Guid TenantId { get; protected set; }  // ← Isolamento multi-tenant
+    public DateTime CreatedAt { get; set; }
+    public string? CreatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}
+```
+
+O `TenantId` é automaticamente preenchido pelo `AuditableEntityInterceptor` quando uma entidade é criada.
+
+### JWT com Informações de Tenant
+
+O token JWT inclui o `tenant_id` do usuário:
+
+```json
+{
+  "payload": {
+    "sub": "user-guid",
+    "email": "user@example.com",
+    "tenant_id": "tenant-guid",
+    "role": ["User"],
+    "permission": ["TodoLists.View", "TodoLists.Create"],
+    "exp": 1234567890
+  }
+}
+```
+
+### Resposta de Autenticação com Tenant
+
+Endpoints de autenticação retornam informações do tenant:
+
+```json
+{
+  "token": "eyJ...",
+  "email": "user@example.com",
+  "fullName": "John Doe",
+  "roles": ["Administrator"],
+  "permissions": ["TodoLists.View", ...],
+  "tenant": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "name": "Minha Empresa",
+    "slug": "minha-empresa"
+  },
+  "tokenType": "Bearer"
+}
+```
+
+### Gestão de Usuários Scoped por Tenant
+
+Todas as operações de gestão de usuários são automaticamente filtradas pelo tenant do usuário logado:
+
+- `GET /api/v1/users` → Lista apenas usuários do mesmo tenant
+- `POST /api/v1/users` → Cria usuário no tenant do usuário logado
+- `DELETE /api/v1/users/{id}` → Só pode excluir usuários do mesmo tenant
+
+**Validações de segurança:**
+- Não pode excluir o último Administrator do tenant
+- Não pode remover a role Administrator do último admin do tenant
+
+---
+
 ## Autorização (Roles e Permissões)
 
 A API implementa um sistema de autorização baseado em **Roles** e **Permissões** granulares.
@@ -471,11 +616,13 @@ A API implementa um sistema de autorização baseado em **Roles** e **Permissõe
 | | `Users.ManageRoles` | Gerenciar roles dos usuários |
 | | `Users.ManagePermissions` | Gerenciar permissões dos usuários |
 
-### Primeiro Usuário Registrado
+### Primeiro Usuário por Tenant
 
-Quando a aplicação é iniciada sem usuários cadastrados, o **primeiro usuário a se registrar** automaticamente recebe a role `Administrator`. Isso permite que o administrador inicial configure o sistema e gerencie outros usuários.
+O **primeiro usuário a se registrar em cada tenant** automaticamente recebe a role `Administrator`. Isso permite que cada organização tenha seu próprio administrador inicial.
 
-Usuários subsequentes recebem a role `User` com as permissões padrão.
+Usuários subsequentes no mesmo tenant recebem a role `User` com as permissões padrão.
+
+> **Nota**: Este comportamento é por tenant, não global. Cada tenant pode ter múltiplos administradores.
 
 ### Permissões Padrão por Role
 
@@ -558,9 +705,12 @@ A API utiliza **JWT Bearer Tokens** para autenticação.
     "typ": "JWT"
   },
   "payload": {
-    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier": "user-guid",
-    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress": "user@example.com",
-    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name": "User Name",
+    "sub": "user-guid",
+    "email": "user@example.com",
+    "name": "User Name",
+    "tenant_id": "tenant-guid",
+    "role": ["User"],
+    "permission": ["TodoLists.View", "TodoLists.Create", ...],
     "jti": "unique-token-id",
     "exp": 1234567890,
     "iss": "TodoApp",
@@ -568,6 +718,8 @@ A API utiliza **JWT Bearer Tokens** para autenticação.
   }
 }
 ```
+
+> **Nota**: O claim `tenant_id` é usado para identificar o tenant do usuário e garantir isolamento de dados.
 
 ### Exemplo de Uso
 
@@ -807,7 +959,9 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
 {
   "email": "string (required, valid email)",
   "password": "string (required, min 8 chars, uppercase, lowercase, digit)",
-  "fullName": "string (required)"
+  "fullName": "string (required)",
+  "tenantName": "string (optional) - cria novo tenant",
+  "tenantSlug": "string (optional) - junta a tenant existente"
 }
 ```
 
@@ -817,12 +971,26 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
   "token": "string (JWT token)",
   "email": "string",
   "fullName": "string",
-  "expiresAt": "datetime"
+  "expiresAt": "datetime",
+  "roles": ["Administrator"],
+  "permissions": ["TodoLists.View", "TodoLists.Create", ...],
+  "tenant": {
+    "id": "uuid",
+    "name": "Minha Empresa",
+    "slug": "minha-empresa"
+  },
+  "tokenType": "Bearer"
 }
 ```
 
+**Comportamento:**
+- Se `tenantSlug` fornecido → junta ao tenant existente (role `User`)
+- Se `tenantName` fornecido → cria novo tenant (role `Administrator`)
+- Se nenhum → cria tenant automático baseado no nome
+
 **Erros:**
 - `400 Bad Request` - Email já em uso ou validação falhou
+- `422 Unprocessable Entity` - Tenant slug inválido
 - `429 Too Many Requests` - Limite de requisições excedido
 
 #### POST /api/v1/auth/login
@@ -841,7 +1009,15 @@ options.UseNpgsql(connectionString, npgsqlOptions =>
   "token": "string (JWT token)",
   "email": "string",
   "fullName": "string",
-  "expiresAt": "datetime"
+  "expiresAt": "datetime",
+  "roles": ["User"],
+  "permissions": ["TodoLists.View", "TodoLists.Create", ...],
+  "tenant": {
+    "id": "uuid",
+    "name": "Minha Empresa",
+    "slug": "minha-empresa"
+  },
+  "tokenType": "Bearer"
 }
 ```
 
@@ -1180,6 +1356,18 @@ Marca a tarefa como concluída e registra `completedAt`.
 
 ```
 ┌─────────────────────────────────┐
+│            tenants              │
+├─────────────────────────────────┤
+│ id (PK, uuid)                   │
+│ name (varchar 200)              │
+│ slug (varchar 200, unique)      │
+│ is_active (boolean)             │
+│ created_at (timestamp)          │
+└─────────────────────────────────┘
+              │
+              │ 1:N
+              ▼
+┌─────────────────────────────────┐
 │          AspNetUsers            │
 ├─────────────────────────────────┤
 │ Id (PK)                         │
@@ -1187,6 +1375,7 @@ Marca a tarefa como concluída e registra `completedAt`.
 │ Email                           │
 │ FullName                        │
 │ PasswordHash                    │
+│ tenant_id (FK → tenants)        │
 │ ...                             │
 └─────────────────────────────────┘
               │
@@ -1199,6 +1388,7 @@ Marca a tarefa como concluída e registra `completedAt`.
 │ title (varchar 200)             │
 │ description (text, nullable)    │
 │ user_id (FK → AspNetUsers)      │
+│ tenant_id (FK → tenants)        │
 │ created_at (timestamp)          │
 │ created_by (varchar, nullable)  │
 │ updated_at (timestamp, nullable)│
@@ -1218,12 +1408,15 @@ Marca a tarefa como concluída e registra `completedAt`.
 │ due_date (timestamp, nullable)  │
 │ priority (int)                  │
 │ todo_list_id (FK → todo_lists)  │
+│ tenant_id (FK → tenants)        │
 │ created_at (timestamp)          │
 │ created_by (varchar, nullable)  │
 │ updated_at (timestamp, nullable)│
 │ updated_by (varchar, nullable)  │
 └─────────────────────────────────┘
 ```
+
+> **Nota**: O `tenant_id` é incluído em `BaseEntity` e é automaticamente preenchido quando entidades são criadas. Global Query Filters garantem isolamento automático entre tenants.
 
 ### Convenções
 

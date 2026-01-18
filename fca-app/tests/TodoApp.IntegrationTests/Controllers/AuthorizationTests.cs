@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
+using TodoApp.Application.Features.Auth.Models;
 using TodoApp.Application.Features.TodoLists.Commands.CreateTodoList;
 using TodoApp.IntegrationTests.Fixtures;
 
@@ -17,8 +19,10 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task Admin_CanAccessTodoLists_GetAll()
     {
-        // Arrange
-        var client = await CreateAdminClientAsync();
+        // Arrange - Create a fresh admin (first user in new tenant)
+        var admin = await RegisterUserInNewTenantAsync();
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Token);
 
         // Act
         var response = await client.GetAsync("/api/v1/todolists");
@@ -30,8 +34,10 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task Admin_CanCreateTodoList()
     {
-        // Arrange
-        var client = await CreateAdminClientAsync();
+        // Arrange - Create a fresh admin (first user in new tenant)
+        var admin = await RegisterUserInNewTenantAsync();
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Token);
         var command = new CreateTodoListCommand("Admin List", "Created by admin");
 
         // Act
@@ -44,8 +50,10 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task Admin_CanDeleteTodoList()
     {
-        // Arrange
-        var client = await CreateAdminClientAsync();
+        // Arrange - Create a fresh admin (first user in new tenant)
+        var admin = await RegisterUserInNewTenantAsync();
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Token);
 
         // Create a list first
         var createCommand = new CreateTodoListCommand("List to delete", "Will be deleted");
@@ -66,8 +74,11 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task AuthenticatedUser_CanAccessTodoLists_GetAll()
     {
-        // Arrange
-        var client = await CreateAuthenticatedClientAsync();
+        // Arrange - Create tenant with admin, then regular user
+        var admin = await RegisterUserInNewTenantAsync();
+        var user = await RegisterUserInExistingTenantAsync(admin.Tenant.Slug);
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
 
         // Act
         var response = await client.GetAsync("/api/v1/todolists");
@@ -79,8 +90,11 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task AuthenticatedUser_CanCreateTodoList()
     {
-        // Arrange
-        var client = await CreateAuthenticatedClientAsync();
+        // Arrange - Create tenant with admin, then regular user
+        var admin = await RegisterUserInNewTenantAsync();
+        var user = await RegisterUserInExistingTenantAsync(admin.Tenant.Slug);
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
         var command = new CreateTodoListCommand("User List", "Created by user");
 
         // Act
@@ -93,8 +107,11 @@ public class AuthorizationTests : IntegrationTestBase
     [Fact]
     public async Task AuthenticatedUser_CanAccessTodoItems()
     {
-        // Arrange
-        var client = await CreateAuthenticatedClientAsync();
+        // Arrange - Create tenant with admin, then regular user
+        var admin = await RegisterUserInNewTenantAsync();
+        var user = await RegisterUserInExistingTenantAsync(admin.Tenant.Slug);
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
 
         // Create a list first
         var createCommand = new CreateTodoListCommand("Test List", "Test");
@@ -159,6 +176,7 @@ public class AuthorizationTests : IntegrationTestBase
         authResponse.Should().NotBeNull();
         authResponse.Token.Should().NotBeNullOrEmpty();
         authResponse.Email.Should().Be(AdminEmail);
+        authResponse.Tenant.Should().NotBeNull();
     }
 
     [Fact]
@@ -171,6 +189,7 @@ public class AuthorizationTests : IntegrationTestBase
         authResponse.Should().NotBeNull();
         authResponse.Token.Should().NotBeNullOrEmpty();
         authResponse.Email.Should().Be(DefaultUserEmail);
+        authResponse.Tenant.Should().NotBeNull();
     }
 
     [Fact]
@@ -197,10 +216,13 @@ public class AuthorizationTests : IntegrationTestBase
     #region New User Permission Tests
 
     [Fact]
-    public async Task NewlyRegisteredUser_HasDefaultPermissions()
+    public async Task NewlyRegisteredUser_InExistingTenant_HasDefaultPermissions()
     {
-        // Arrange
-        var client = await CreateAuthenticatedClientAsync();
+        // Arrange - Create tenant with admin, then regular user
+        var admin = await RegisterUserInNewTenantAsync();
+        var user = await RegisterUserInExistingTenantAsync(admin.Tenant.Slug);
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
 
         // Act - Verify user has default permissions by trying various operations
         var getListsResponse = await client.GetAsync("/api/v1/todolists");
@@ -213,6 +235,31 @@ public class AuthorizationTests : IntegrationTestBase
         getListsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         createListResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         deleteResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task FirstUserInTenant_BecomesAdministrator()
+    {
+        // Arrange
+        var admin = await RegisterUserInNewTenantAsync();
+
+        // Assert
+        admin.Roles.Should().Contain("Administrator");
+        admin.Tenant.Should().NotBeNull();
+        admin.Tenant.Id.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task SecondUserInTenant_BecomesUser()
+    {
+        // Arrange
+        var admin = await RegisterUserInNewTenantAsync();
+        var user = await RegisterUserInExistingTenantAsync(admin.Tenant.Slug);
+
+        // Assert
+        user.Roles.Should().Contain("User");
+        user.Roles.Should().NotContain("Administrator");
+        user.Tenant.Id.Should().Be(admin.Tenant.Id);
     }
 
     #endregion

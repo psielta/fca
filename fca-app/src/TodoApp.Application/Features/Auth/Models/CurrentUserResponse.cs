@@ -9,10 +9,12 @@ namespace TodoApp.Application.Features.Auth.Models;
 /// <param name="Roles">Roles atribuídas ao usuário</param>
 /// <param name="Permissions">Permissões do usuário</param>
 /// <param name="IsAdministrator">Indica se o usuário é administrador</param>
+/// <param name="Tenant">Informações do tenant associado ao usuário</param>
 public record CurrentUserResponse(
     string UserId,
     string Email,
     string FullName,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions,
-    bool IsAdministrator);
+    bool IsAdministrator,
+    TenantInfo Tenant);

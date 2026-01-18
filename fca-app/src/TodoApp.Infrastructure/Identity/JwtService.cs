@@ -10,8 +10,9 @@ namespace TodoApp.Infrastructure.Identity;
 public class JwtService(IConfiguration configuration) : IJwtService
 {
     private const string PermissionClaimType = "permission";
+    private const string TenantIdClaimType = "tenant_id";
 
-    public string GenerateToken(string userId, string email, string fullName, IList<string> roles, IList<string> permissions)
+    public string GenerateToken(string userId, string email, string fullName, Guid tenantId, IList<string> roles, IList<string> permissions)
     {
         var jwtSettings = configuration.GetSection("JwtSettings");
         var key = new SymmetricSecurityKey(
@@ -22,6 +23,7 @@ public class JwtService(IConfiguration configuration) : IJwtService
             new(ClaimTypes.NameIdentifier, userId),
             new(ClaimTypes.Email, email),
             new(ClaimTypes.Name, fullName),
+            new(TenantIdClaimType, tenantId.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 

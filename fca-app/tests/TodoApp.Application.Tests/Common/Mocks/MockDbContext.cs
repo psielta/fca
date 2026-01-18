@@ -7,10 +7,18 @@ namespace TodoApp.Application.Tests.Common.Mocks;
 
 public class MockDbContext : DbContext, IApplicationDbContext
 {
+    private readonly Guid? _tenantId;
+
     public MockDbContext(DbContextOptions<MockDbContext> options) : base(options)
     {
     }
 
+    public MockDbContext(DbContextOptions<MockDbContext> options, Guid tenantId) : base(options)
+    {
+        _tenantId = tenantId;
+    }
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TodoList> TodoLists => Set<TodoList>();
     public DbSet<TodoItem> TodoItems => Set<TodoItem>();
 
@@ -34,6 +42,12 @@ public class MockDbContext : DbContext, IApplicationDbContext
             if (entry.State == EntityState.Added)
             {
                 entry.Entity.CreatedAt = now;
+
+                // Set TenantId for new entities if not already set
+                if (entry.Entity.TenantId == Guid.Empty && _tenantId.HasValue)
+                {
+                    entry.Entity.SetTenantId(_tenantId.Value);
+                }
             }
 
             if (entry.State is EntityState.Added or EntityState.Modified)
@@ -45,12 +59,21 @@ public class MockDbContext : DbContext, IApplicationDbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Tenant>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Slug).IsRequired().HasMaxLength(100);
+            entity.HasIndex(e => e.Slug).IsUnique();
+        });
+
         modelBuilder.Entity<TodoList>(entity =>
         {
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
             entity.Property(e => e.Description).HasMaxLength(1000);
             entity.Property(e => e.UserId).IsRequired();
+            entity.Property(e => e.TenantId).IsRequired();
             entity.HasMany(e => e.Items)
                 .WithOne(e => e.TodoList)
                 .HasForeignKey(e => e.TodoListId);
@@ -61,6 +84,7 @@ public class MockDbContext : DbContext, IApplicationDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
             entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.TenantId).IsRequired();
         });
 
         base.OnModelCreating(modelBuilder);
@@ -73,6 +97,17 @@ public class MockDbContext : DbContext, IApplicationDbContext
             .Options;
 
         var context = new MockDbContext(options);
+        context.Database.EnsureCreated();
+        return context;
+    }
+
+    public static MockDbContext Create(Guid tenantId)
+    {
+        var options = new DbContextOptionsBuilder<MockDbContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        var context = new MockDbContext(options, tenantId);
         context.Database.EnsureCreated();
         return context;
     }

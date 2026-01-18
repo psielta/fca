@@ -154,6 +154,38 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("TodoApp.Domain.Entities.Tenant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("tenants", (string)null);
+                });
+
             modelBuilder.Entity("TodoApp.Domain.Entities.TodoItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -184,6 +216,9 @@ namespace TodoApp.Infrastructure.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -201,6 +236,8 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("IsCompleted");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("TodoListId");
 
@@ -225,6 +262,9 @@ namespace TodoApp.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -242,6 +282,8 @@ namespace TodoApp.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("UserId");
 
@@ -301,6 +343,9 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
 
@@ -316,6 +361,8 @@ namespace TodoApp.Infrastructure.Data.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("TenantId");
 
                     b.ToTable("users", (string)null);
                 });
@@ -373,6 +420,12 @@ namespace TodoApp.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("TodoApp.Domain.Entities.TodoItem", b =>
                 {
+                    b.HasOne("TodoApp.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("TodoApp.Domain.Entities.TodoList", "TodoList")
                         .WithMany("Items")
                         .HasForeignKey("TodoListId")
@@ -380,6 +433,26 @@ namespace TodoApp.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("TodoList");
+                });
+
+            modelBuilder.Entity("TodoApp.Domain.Entities.TodoList", b =>
+                {
+                    b.HasOne("TodoApp.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TodoApp.Infrastructure.Identity.ApplicationUser", b =>
+                {
+                    b.HasOne("TodoApp.Domain.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("TodoApp.Domain.Entities.TodoList", b =>

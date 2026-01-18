@@ -14,6 +14,7 @@ public class UserManagementServiceTests
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ICurrentUserService _currentUserService;
     private readonly UserManagementService _service;
+    private readonly Guid _testTenantId = Guid.NewGuid();
 
     public UserManagementServiceTests()
     {
@@ -21,6 +22,9 @@ public class UserManagementServiceTests
         _userManager = Substitute.For<UserManager<ApplicationUser>>(
             store, null, null, null, null, null, null, null, null);
         _currentUserService = Substitute.For<ICurrentUserService>();
+
+        // Default tenant setup for multi-tenant tests
+        _currentUserService.TenantId.Returns(_testTenantId);
 
         _service = new UserManagementService(_userManager, _currentUserService);
     }
@@ -35,7 +39,8 @@ public class UserManagementServiceTests
         {
             Id = "user-123",
             Email = "test@example.com",
-            FullName = "Test User"
+            FullName = "Test User",
+            TenantId = _testTenantId
         };
 
         _userManager.FindByIdAsync("user-123").Returns(user);
@@ -74,7 +79,8 @@ public class UserManagementServiceTests
         {
             Id = "admin-123",
             Email = "admin@example.com",
-            FullName = "Admin User"
+            FullName = "Admin User",
+            TenantId = _testTenantId
         };
 
         _userManager.FindByIdAsync("admin-123").Returns(user);
@@ -154,7 +160,7 @@ public class UserManagementServiceTests
     public async Task UpdateUserAsync_WithValidData_ShouldUpdateUser()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123", FullName = "Old Name" };
+        var user = new ApplicationUser { Id = "user-123", FullName = "Old Name", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.UpdateAsync(user).Returns(IdentityResult.Success);
 
@@ -187,7 +193,7 @@ public class UserManagementServiceTests
     public async Task DeleteUserAsync_WithValidId_ShouldDeleteUser()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.IsInRoleAsync(user, Roles.Administrator).Returns(false);
         _userManager.DeleteAsync(user).Returns(IdentityResult.Success);
@@ -204,7 +210,7 @@ public class UserManagementServiceTests
     public async Task DeleteUserAsync_WhenDeletingSelf_ShouldThrowValidationException()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _currentUserService.UserId.Returns("user-123");
 
@@ -220,7 +226,7 @@ public class UserManagementServiceTests
     public async Task DeleteUserAsync_WhenDeletingLastAdmin_ShouldThrowValidationException()
     {
         // Arrange
-        var adminUser = new ApplicationUser { Id = "admin-123" };
+        var adminUser = new ApplicationUser { Id = "admin-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("admin-123").Returns(adminUser);
         _userManager.IsInRoleAsync(adminUser, Roles.Administrator).Returns(true);
         _userManager.GetUsersInRoleAsync(Roles.Administrator)
@@ -243,7 +249,7 @@ public class UserManagementServiceTests
     public async Task AddRoleToUserAsync_WithValidRole_ShouldAddRole()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.IsInRoleAsync(user, Roles.Administrator).Returns(false);
         _userManager.AddToRoleAsync(user, Roles.Administrator).Returns(IdentityResult.Success);
@@ -259,7 +265,7 @@ public class UserManagementServiceTests
     public async Task AddRoleToUserAsync_WithInvalidRole_ShouldThrowValidationException()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
 
         // Act
@@ -274,7 +280,7 @@ public class UserManagementServiceTests
     public async Task AddRoleToUserAsync_WhenUserAlreadyHasRole_ShouldThrowValidationException()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.IsInRoleAsync(user, Roles.User).Returns(true);
 
@@ -290,7 +296,7 @@ public class UserManagementServiceTests
     public async Task RemoveRoleFromUserAsync_WithValidRole_ShouldRemoveRole()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.IsInRoleAsync(user, Roles.User).Returns(true);
         _userManager.RemoveFromRoleAsync(user, Roles.User).Returns(IdentityResult.Success);
@@ -306,7 +312,7 @@ public class UserManagementServiceTests
     public async Task RemoveRoleFromUserAsync_WhenRemovingLastAdminRole_ShouldThrowValidationException()
     {
         // Arrange
-        var adminUser = new ApplicationUser { Id = "admin-123" };
+        var adminUser = new ApplicationUser { Id = "admin-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("admin-123").Returns(adminUser);
         _userManager.IsInRoleAsync(adminUser, Roles.Administrator).Returns(true);
         _userManager.GetUsersInRoleAsync(Roles.Administrator)
@@ -328,7 +334,7 @@ public class UserManagementServiceTests
     public async Task AddPermissionToUserAsync_WithValidPermission_ShouldAddPermission()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.GetClaimsAsync(user).Returns(new List<Claim>());
         _userManager.AddClaimAsync(user, Arg.Any<Claim>()).Returns(IdentityResult.Success);
@@ -345,7 +351,7 @@ public class UserManagementServiceTests
     public async Task AddPermissionToUserAsync_WithInvalidPermission_ShouldThrowValidationException()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
 
         // Act
@@ -360,7 +366,7 @@ public class UserManagementServiceTests
     public async Task RemovePermissionFromUserAsync_WithValidPermission_ShouldRemovePermission()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         var claim = new Claim("permission", Permissions.TodoLists.View);
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.GetClaimsAsync(user).Returns(new List<Claim> { claim });
@@ -377,7 +383,7 @@ public class UserManagementServiceTests
     public async Task RemovePermissionFromUserAsync_WhenUserDoesNotHavePermission_ShouldThrowValidationException()
     {
         // Arrange
-        var user = new ApplicationUser { Id = "user-123" };
+        var user = new ApplicationUser { Id = "user-123", TenantId = _testTenantId };
         _userManager.FindByIdAsync("user-123").Returns(user);
         _userManager.GetClaimsAsync(user).Returns(new List<Claim>());
 

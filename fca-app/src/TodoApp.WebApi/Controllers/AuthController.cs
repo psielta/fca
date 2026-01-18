@@ -10,6 +10,8 @@ using TodoApp.Application.Common.Interfaces;
 using TodoApp.Application.Features.Auth.Commands.Login;
 using TodoApp.Application.Features.Auth.Commands.Register;
 using TodoApp.Application.Features.Auth.Models;
+using TodoApp.Domain.Entities;
+using TodoApp.Infrastructure.Data;
 using TodoApp.Infrastructure.Identity;
 using TodoApp.WebApi.Extensions;
 
@@ -25,6 +27,7 @@ namespace TodoApp.WebApi.Controllers;
 [EnableRateLimiting(RateLimitingExtensions.AnonymousPolicy)]
 public class AuthController(
     UserManager<ApplicationUser> userManager,
+    ApplicationDbContext dbContext,
     IJwtService jwtService) : ControllerBase
 {
     private const string PermissionClaimType = "permission";
@@ -36,9 +39,11 @@ public class AuthController(
     /// <returns>Token JWT e informações do usuário</returns>
     /// <response code="200">Usuário registrado com sucesso</response>
     /// <response code="400">Email já está em uso ou dados inválidos</response>
+    /// <response code="422">Tenant especificado não encontrado</response>
     [HttpPost("register")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AuthResponse>> Register(RegisterCommand command)
     {
         var existingUser = await userManager.FindByEmailAsync(command.Email);
@@ -52,12 +57,26 @@ public class AuthController(
             });
         }
 
+        // Resolve tenant
+        var (tenant, isFirstUserInTenant) = await ResolveTenantAsync(command);
+
+        if (tenant == null)
+        {
+            return UnprocessableEntity(new ProblemDetails
+            {
+                Title = "Tenant não encontrado",
+                Detail = $"Tenant com slug '{command.TenantSlug}' não foi encontrado",
+                Status = StatusCodes.Status422UnprocessableEntity
+            });
+        }
+
         var user = new ApplicationUser
         {
             UserName = command.Email,
             Email = command.Email,
             FullName = command.FullName,
-            EmailConfirmed = true
+            EmailConfirmed = true,
+            TenantId = tenant.Id
         };
 
         var result = await userManager.CreateAsync(user, command.Password);
@@ -72,12 +91,9 @@ public class AuthController(
             });
         }
 
-        // Check if this is the first user in the system
-        var isFirstUser = !await userManager.Users.AnyAsync(u => u.Id != user.Id);
-
-        if (isFirstUser)
+        // First user in tenant gets Administrator role
+        if (isFirstUserInTenant)
         {
-            // First user gets Administrator role (bypasses all permission checks)
             await userManager.AddToRoleAsync(user, Roles.Administrator);
         }
         else
@@ -93,7 +109,8 @@ public class AuthController(
 
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetUserPermissionsAsync(user, roles);
-        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles, permissions);
+        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, tenant.Id, roles, permissions);
+        var tenantInfo = new TenantInfo(tenant.Id, tenant.Name, tenant.Slug);
 
         return Ok(new AuthResponse(
             token,
@@ -101,7 +118,65 @@ public class AuthController(
             user.FullName,
             jwtService.GetExpirationTime(),
             roles.ToList(),
-            permissions.ToList()));
+            permissions.ToList(),
+            tenantInfo));
+    }
+
+    private async Task<(Tenant? Tenant, bool IsFirstUserInTenant)> ResolveTenantAsync(RegisterCommand command)
+    {
+        Tenant? tenant;
+        bool isFirstUserInTenant;
+
+        // If tenantSlug is provided, try to join existing tenant
+        if (!string.IsNullOrWhiteSpace(command.TenantSlug))
+        {
+            tenant = await dbContext.Tenants
+                .FirstOrDefaultAsync(t => t.Slug == command.TenantSlug.ToLowerInvariant() && t.IsActive);
+
+            if (tenant == null)
+            {
+                return (null, false);
+            }
+
+            isFirstUserInTenant = !await userManager.Users.AnyAsync(u => u.TenantId == tenant.Id);
+            return (tenant, isFirstUserInTenant);
+        }
+
+        // If tenantName is provided, create new tenant with that name
+        if (!string.IsNullOrWhiteSpace(command.TenantName))
+        {
+            tenant = Tenant.Create(command.TenantName);
+
+            // Ensure slug is unique
+            var baseSlug = tenant.Slug;
+            var slugSuffix = 1;
+            while (await dbContext.Tenants.AnyAsync(t => t.Slug == tenant.Slug))
+            {
+                tenant = Tenant.Create(command.TenantName, $"{baseSlug}-{slugSuffix++}");
+            }
+
+            dbContext.Tenants.Add(tenant);
+            await dbContext.SaveChangesAsync();
+
+            return (tenant, true); // New tenant, so first user
+        }
+
+        // No tenant info provided - create automatic tenant based on user's name
+        var autoTenantName = $"{command.FullName}'s Workspace";
+        tenant = Tenant.Create(autoTenantName);
+
+        // Ensure slug is unique
+        var autoBaseSlug = tenant.Slug;
+        var autoSlugSuffix = 1;
+        while (await dbContext.Tenants.AnyAsync(t => t.Slug == tenant.Slug))
+        {
+            tenant = Tenant.Create(autoTenantName, $"{autoBaseSlug}-{autoSlugSuffix++}");
+        }
+
+        dbContext.Tenants.Add(tenant);
+        await dbContext.SaveChangesAsync();
+
+        return (tenant, true); // New tenant, so first user
     }
 
     /// <summary>
@@ -116,7 +191,10 @@ public class AuthController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponse>> Login(LoginCommand command)
     {
-        var user = await userManager.FindByEmailAsync(command.Email);
+        var user = await userManager.Users
+            .Include(u => u.Tenant)
+            .FirstOrDefaultAsync(u => u.Email == command.Email);
+
         if (user == null)
         {
             return Unauthorized(new ProblemDetails
@@ -140,7 +218,8 @@ public class AuthController(
 
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetUserPermissionsAsync(user, roles);
-        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, roles, permissions);
+        var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, user.TenantId, roles, permissions);
+        var tenantInfo = new TenantInfo(user.Tenant.Id, user.Tenant.Name, user.Tenant.Slug);
 
         return Ok(new AuthResponse(
             token,
@@ -148,7 +227,8 @@ public class AuthController(
             user.FullName,
             jwtService.GetExpirationTime(),
             roles.ToList(),
-            permissions.ToList()));
+            permissions.ToList(),
+            tenantInfo));
     }
 
     /// <summary>
@@ -174,7 +254,10 @@ public class AuthController(
             });
         }
 
-        var user = await userManager.FindByIdAsync(userId);
+        var user = await userManager.Users
+            .Include(u => u.Tenant)
+            .FirstOrDefaultAsync(u => u.Id == userId);
+
         if (user == null)
         {
             return Unauthorized(new ProblemDetails
@@ -190,6 +273,7 @@ public class AuthController(
         var permissions = isAdministrator
             ? Permissions.All.ToList()
             : await GetUserPermissionsAsync(user, roles);
+        var tenantInfo = new TenantInfo(user.Tenant.Id, user.Tenant.Name, user.Tenant.Slug);
 
         return Ok(new CurrentUserResponse(
             user.Id,
@@ -197,7 +281,8 @@ public class AuthController(
             user.FullName,
             roles.ToList(),
             permissions.ToList(),
-            isAdministrator));
+            isAdministrator,
+            tenantInfo));
     }
 
     private async Task<IList<string>> GetUserPermissionsAsync(ApplicationUser user, IList<string> roles)

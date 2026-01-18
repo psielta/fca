@@ -37,6 +37,12 @@ public class AuditableEntityInterceptor(
             {
                 entry.Entity.CreatedBy = currentUser.UserId;
                 entry.Entity.CreatedAt = dateTime.UtcNow;
+
+                // Set TenantId for new entities if not already set
+                if (entry.Entity.TenantId == Guid.Empty && currentUser.TenantId.HasValue)
+                {
+                    entry.Entity.SetTenantId(currentUser.TenantId.Value);
+                }
             }
 
             if (entry.State is EntityState.Added or EntityState.Modified)

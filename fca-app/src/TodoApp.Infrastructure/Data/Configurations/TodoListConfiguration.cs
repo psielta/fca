@@ -23,11 +23,20 @@ public class TodoListConfiguration : IEntityTypeConfiguration<TodoList>
             .HasMaxLength(450)
             .IsRequired();
 
+        builder.Property(x => x.TenantId)
+            .IsRequired();
+
         builder.HasMany(x => x.Items)
             .WithOne(x => x.TodoList)
             .HasForeignKey(x => x.TodoListId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(x => x.UserId);
+        builder.HasIndex(x => x.TenantId);
     }
 }
