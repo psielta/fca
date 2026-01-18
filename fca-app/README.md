@@ -1389,6 +1389,99 @@ Marca a tarefa como concluída e registra `completedAt`.
 
 ---
 
+### Client Events Controller (Schema Documentation)
+
+Endpoints públicos para documentação dos eventos aceitos pelo sistema de sincronização offline.
+
+| Método | Endpoint | Descrição | Auth |
+|--------|----------|-----------|------|
+| GET | `/api/v1/client-events/schema` | Schema completo do envelope e payloads | Não |
+| GET | `/api/v1/client-events/types` | Tipos de eventos aceitos com descrições | Não |
+| GET | `/api/v1/client-events/example/{eventType}` | Exemplo completo de evento | Não |
+
+#### GET /api/v1/client-events/schema
+
+Retorna a estrutura completa do `ClientTodoEvent` e todos os payloads.
+
+**Response (200 OK):**
+```json
+{
+  "envelope": {
+    "eventId": { "type": "guid", "description": "Identificador único do evento (para idempotência)", "required": true },
+    "entityId": { "type": "guid", "description": "ID da entidade (TodoList ou TodoItem)", "required": true },
+    "eventType": { "type": "string", "description": "Tipo do evento (ver eventTypes)", "required": true },
+    "userId": { "type": "string", "description": "ID do usuário que executou a ação", "required": true },
+    "tenantId": { "type": "guid", "description": "ID do tenant", "required": true },
+    "clientId": { "type": "guid", "description": "UUID do dispositivo cliente", "required": true },
+    "localSequence": { "type": "long", "description": "Sequência local no dispositivo", "required": true },
+    "clientTimestamp": { "type": "datetime", "description": "Timestamp ISO 8601 (para conflitos)", "required": true },
+    "payload": { "type": "string", "description": "JSON serializado do payload específico", "required": true }
+  },
+  "payloads": {
+    "todoList": {
+      "title": { "type": "string", "description": "Título da lista", "required": true },
+      "description": { "type": "string?", "description": "Descrição opcional", "required": false }
+    },
+    "todoItem": {
+      "title": { "type": "string", "description": "Título do item", "required": true },
+      "description": { "type": "string?", "description": "Descrição opcional", "required": false },
+      "dueDate": { "type": "datetime?", "description": "Data de vencimento", "required": false },
+      "priority": { "type": "string", "description": "Low | Medium | High | Critical", "required": true },
+      "todoListId": { "type": "guid", "description": "ID da lista pai", "required": true },
+      "isCompleted": { "type": "boolean", "description": "Status de conclusão", "required": true }
+    }
+  }
+}
+```
+
+#### GET /api/v1/client-events/types
+
+Retorna os tipos de eventos aceitos com descrição e payload esperado.
+
+**Response (200 OK):**
+```json
+{
+  "eventTypes": [
+    { "type": "TodoListCreated", "description": "Cria uma nova lista de tarefas", "payloadType": "todoList", "entityIdDescription": "ID da nova lista (gerado pelo cliente)" },
+    { "type": "TodoListUpdated", "description": "Atualiza título/descrição de uma lista existente", "payloadType": "todoList", "entityIdDescription": "ID da lista a ser atualizada" },
+    { "type": "TodoListDeleted", "description": "Remove uma lista (soft-delete)", "payloadType": "todoList", "entityIdDescription": "ID da lista a ser removida" },
+    { "type": "TodoItemCreated", "description": "Cria um novo item de tarefa", "payloadType": "todoItem", "entityIdDescription": "ID do novo item (gerado pelo cliente)" },
+    { "type": "TodoItemUpdated", "description": "Atualiza um item existente", "payloadType": "todoItem", "entityIdDescription": "ID do item a ser atualizado" },
+    { "type": "TodoItemCompleted", "description": "Marca item como completo ou incompleto", "payloadType": "todoItem", "entityIdDescription": "ID do item" },
+    { "type": "TodoItemDeleted", "description": "Remove um item (soft-delete)", "payloadType": "todoItem", "entityIdDescription": "ID do item a ser removido" }
+  ],
+  "priorities": ["Low", "Medium", "High", "Critical"],
+  "topicPattern": "todo-client-events.{tenantId}"
+}
+```
+
+#### GET /api/v1/client-events/example/{eventType}
+
+Retorna um exemplo completo de evento para um tipo específico.
+
+**Path Parameters:**
+- `eventType` (string, required) - Tipo do evento (case-insensitive): `TodoListCreated`, `TodoListUpdated`, `TodoListDeleted`, `TodoItemCreated`, `TodoItemUpdated`, `TodoItemCompleted`, `TodoItemDeleted`
+
+**Response (200 OK) para `TodoItemCreated`:**
+```json
+{
+  "eventId": "550e8400-e29b-41d4-a716-446655440000",
+  "entityId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "eventType": "TodoItemCreated",
+  "userId": "user-123",
+  "tenantId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "clientId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "localSequence": 1,
+  "clientTimestamp": "2026-01-18T12:30:00Z",
+  "payload": "{\"title\":\"Minha Tarefa\",\"description\":\"Descrição da tarefa\",\"dueDate\":\"2026-01-20T00:00:00Z\",\"priority\":\"Medium\",\"todoListId\":\"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\"isCompleted\":false}"
+}
+```
+
+**Erros:**
+- `404 Not Found` - Tipo de evento não encontrado
+
+---
+
 ## Banco de Dados
 
 ### Modelo de Dados
@@ -1571,10 +1664,169 @@ public class TodoList : AggregateRoot
 // appsettings.json
 {
   "Kafka": {
-    "BootstrapServers": "localhost:19092"
+    "BootstrapServers": "localhost:19092",
+    "ConsumerGroupId": "backend-consumer-group"
   }
 }
 ```
+
+### Client Events (Offline Sync)
+
+O sistema suporta sincronização offline através do consumo de eventos de clientes via Kafka. Clientes mobile/web podem operar offline e sincronizar mudanças quando reconectarem.
+
+**Arquitetura:**
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          Client → Server Sync                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌──────────────┐     ┌─────────────────────────────┐     ┌──────────────┐ │
+│  │ Mobile/Web   │     │         Kafka               │     │   Backend    │ │
+│  │   Client     │────▶│ todo-client-events.{tenant} │────▶│   API        │ │
+│  │              │     │                             │     │              │ │
+│  └──────────────┘     └─────────────────────────────┘     └──────┬───────┘ │
+│        │                                                          │        │
+│        │ Gera eventos                          KafkaConsumerService│        │
+│        │ offline com                           consome e processa │        │
+│        │ EventId único                                 │          │        │
+│        │ (idempotência)                               ▼          │        │
+│        │                                    ┌─────────────────────┐        │
+│        │                                    │ ClientEventProcessor│        │
+│        │                                    │  • Idempotência     │        │
+│        │                                    │  • Last-Write-Wins  │        │
+│        │                                    │  • Tenant Isolation │        │
+│        │                                    └─────────┬───────────┘        │
+│        │                                              │                    │
+│        │                                              ▼                    │
+│        │                                    ┌─────────────────────┐        │
+│        │                                    │    PostgreSQL       │        │
+│        │◀───────────────────────────────────│ • TodoLists         │        │
+│                                             │ • TodoItems         │        │
+│        Recebe eventos de volta              │ • ProcessedEvents   │        │
+│        via todo-server-events.{tenant}      └─────────────────────┘        │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Tópicos Kafka:**
+
+| Tópico | Direção | Descrição |
+|--------|---------|-----------|
+| `todo-client-events.{tenantId}` | Client → Server | Eventos gerados por clientes offline |
+| `todo-server-events.{tenantId}` | Server → Client | Eventos gerados pelo servidor (outbox) |
+
+**Estrutura do Evento (ClientTodoEvent):**
+
+```json
+{
+  "eventId": "guid - Identificador único para idempotência",
+  "entityId": "guid - ID da entidade (gerado pelo cliente)",
+  "eventType": "string - TodoListCreated | TodoListUpdated | etc.",
+  "userId": "string - ID do usuário",
+  "tenantId": "guid - ID do tenant",
+  "clientId": "guid - UUID do dispositivo cliente",
+  "localSequence": "long - Sequência local no dispositivo",
+  "clientTimestamp": "datetime - Timestamp ISO 8601",
+  "payload": "string - JSON serializado do payload"
+}
+```
+
+**Tipos de Eventos Aceitos:**
+
+| Evento | Payload | Descrição |
+|--------|---------|-----------|
+| `TodoListCreated` | `TodoListPayload` | Cria nova lista (EntityId gerado pelo cliente) |
+| `TodoListUpdated` | `TodoListPayload` | Atualiza lista existente |
+| `TodoListDeleted` | - | Remove lista (soft-delete) |
+| `TodoItemCreated` | `TodoItemPayload` | Cria novo item (EntityId gerado pelo cliente) |
+| `TodoItemUpdated` | `TodoItemPayload` | Atualiza item existente |
+| `TodoItemCompleted` | `TodoItemPayload` | Marca item como completo/incompleto |
+| `TodoItemDeleted` | - | Remove item (soft-delete) |
+
+**Payloads:**
+
+```json
+// TodoListPayload
+{
+  "title": "string (required)",
+  "description": "string?"
+}
+
+// TodoItemPayload
+{
+  "title": "string (required)",
+  "description": "string?",
+  "dueDate": "datetime?",
+  "priority": "Low | Medium | High | Critical",
+  "todoListId": "guid (required)",
+  "isCompleted": "boolean"
+}
+```
+
+**Garantias:**
+
+| Garantia | Implementação |
+|----------|---------------|
+| **Idempotência** | `ProcessedClientEvents` tabela rastreia `EventId` já processados |
+| **Conflict Resolution** | Last-Write-Wins baseado em `clientTimestamp` vs `UpdatedAt` |
+| **Tenant Isolation** | Validação de `TenantId` em todas as operações |
+| **At-Least-Once** | Offset commitado apenas após processamento bem-sucedido |
+| **Ordering** | `localSequence` para ordenar eventos do mesmo cliente |
+
+**Fluxo de Processamento:**
+
+```
+1. KafkaConsumerService recebe mensagem
+           │
+           ▼
+2. ClientEventProcessor.ProcessAsync()
+           │
+           ▼
+3. Verifica idempotência (EventId já processado?)
+           │
+   ├── Sim → Skip (retorna sucesso)
+   │
+   └── Não ↓
+           │
+           ▼
+4. Executa handler por EventType
+   • TodoListCreated → Cria ou atualiza (last-write-wins)
+   • TodoListUpdated → Atualiza se timestamp mais recente
+   • TodoListDeleted → Soft-delete
+   • TodoItemCreated → Cria ou atualiza (last-write-wins)
+   • TodoItemUpdated → Atualiza se timestamp mais recente
+   • TodoItemCompleted → Complete/Uncomplete
+   • TodoItemDeleted → Soft-delete
+           │
+           ▼
+5. Salva ProcessedClientEvent (marca como processado)
+           │
+           ▼
+6. SaveChangesAsync() → Domain Events → Outbox → Kafka
+           │
+           ▼
+7. Commit offset no Kafka
+```
+
+**Arquivos Importantes:**
+
+| Arquivo | Responsabilidade |
+|---------|------------------|
+| `Infrastructure/Messaging/KafkaConsumerService.cs` | Background service que consome do Kafka |
+| `Infrastructure/Messaging/ClientEventProcessor.cs` | Processa eventos e aplica mudanças |
+| `Infrastructure/Messaging/ClientEventContext.cs` | Context para rastrear origem do evento |
+| `Domain/Entities/ProcessedClientEvent.cs` | Entidade para idempotência |
+| `Application/Common/Events/ClientTodoEvent.cs` | Contrato do evento de cliente |
+| `Application/Features/ClientEvents/Payloads/` | Payloads de TodoList e TodoItem |
+
+**Endpoints de Documentação:**
+
+Para facilitar a implementação do frontend, existem endpoints que retornam o schema dos eventos:
+
+- `GET /api/v1/client-events/schema` - Schema completo
+- `GET /api/v1/client-events/types` - Tipos de eventos aceitos
+- `GET /api/v1/client-events/example/{eventType}` - Exemplo de evento
 
 ### Migrations
 
@@ -1613,8 +1865,8 @@ dotnet ef migrations script \
 | TodoApp.Application.Tests | Unit | 189 | Testes de handlers e validators |
 | TodoApp.Infrastructure.Tests | Unit | 73 | Testes de serviços de infraestrutura |
 | TodoApp.WebApi.Tests | Unit | 14 | Testes de controllers e middleware |
-| TodoApp.IntegrationTests | Integration | 122 | Testes E2E com banco real |
-| **Total** | - | **431** | - |
+| TodoApp.IntegrationTests | Integration | 148 | Testes E2E com banco real |
+| **Total** | - | **457** | - |
 
 ### Executar Testes
 

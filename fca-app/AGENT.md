@@ -9,6 +9,7 @@ Documentação técnica para agentes de IA (como Claude) trabalharem efetivament
 - [Padrões de Código](#padrões-de-código)
 - [Fluxo de Requisição](#fluxo-de-requisição)
 - [API Reference](#api-reference)
+- [Client Events (Offline Sync)](#client-events-offline-sync)
 - [Segurança](#segurança)
 - [Banco de Dados](#banco-de-dados)
 - [Testes](#testes)
@@ -640,6 +641,43 @@ HTTP Response
 [{"key": "TodoLists.View", "module": "TodoLists", "action": "View", "description": "Visualizar listas"}]
 ```
 
+#### Client Events (`/api/v1/client-events`) - Schema Documentation
+
+Endpoints públicos para documentação dos eventos aceitos pelo sistema de sincronização offline.
+
+| Método | Endpoint | Descrição | Auth |
+|--------|----------|-----------|------|
+| GET | `/api/v1/client-events/schema` | Schema completo do envelope e payloads | Não |
+| GET | `/api/v1/client-events/types` | Tipos de eventos aceitos com descrições | Não |
+| GET | `/api/v1/client-events/example/{eventType}` | Exemplo completo de evento | Não |
+
+**GET /api/v1/client-events/types** - Retorna tipos de eventos aceitos:
+```json
+{
+  "eventTypes": [
+    { "type": "TodoListCreated", "description": "Cria uma nova lista", "payloadType": "todoList" },
+    { "type": "TodoItemCreated", "description": "Cria um novo item", "payloadType": "todoItem" }
+  ],
+  "priorities": ["Low", "Medium", "High", "Critical"],
+  "topicPattern": "todo-client-events.{tenantId}"
+}
+```
+
+**GET /api/v1/client-events/example/TodoItemCreated** - Retorna exemplo de evento:
+```json
+{
+  "eventId": "550e8400-e29b-41d4-a716-446655440000",
+  "entityId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "eventType": "TodoItemCreated",
+  "userId": "user-123",
+  "tenantId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "clientId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "localSequence": 1,
+  "clientTimestamp": "2026-01-18T12:30:00Z",
+  "payload": "{\"title\":\"Tarefa\",\"todoListId\":\"...\"}"
+}
+```
+
 ### Códigos de Erro (RFC 7807)
 
 ```json
@@ -912,6 +950,124 @@ Request com JWT
 | `Infrastructure/Identity/UserManagementService.cs` | Implementação de gestão de usuários |
 | `Infrastructure/Identity/Authorization/PermissionAuthorizationHandler.cs` | Handler de autorização |
 | `WebApi/Controllers/UsersController.cs` | Endpoints de gestão de usuários |
+
+---
+
+## Client Events (Offline Sync)
+
+O sistema suporta sincronização offline através do consumo de eventos de clientes via Kafka.
+
+### Arquitetura
+
+```
+Client (offline) → Kafka (todo-client-events.{tenantId}) → Backend → PostgreSQL
+                                                              ↓
+                                                         Kafka (todo-server-events.{tenantId}) → Client
+```
+
+### Tópicos Kafka
+
+| Tópico | Direção | Descrição |
+|--------|---------|-----------|
+| `todo-client-events.{tenantId}` | Client → Server | Eventos gerados por clientes offline |
+| `todo-server-events.{tenantId}` | Server → Client | Eventos gerados pelo servidor (outbox) |
+
+### Estrutura do Evento (ClientTodoEvent)
+
+```csharp
+public record ClientTodoEvent
+{
+    public required Guid EventId { get; init; }           // Idempotência
+    public required Guid EntityId { get; init; }          // ID da entidade (gerado pelo cliente)
+    public required string EventType { get; init; }       // Tipo do evento
+    public required string UserId { get; init; }          // Usuário que executou
+    public required Guid TenantId { get; init; }          // Tenant
+    public required Guid ClientId { get; init; }          // Dispositivo cliente
+    public required long LocalSequence { get; init; }     // Sequência local
+    public required DateTimeOffset ClientTimestamp { get; init; } // Timestamp (conflitos)
+    public required string Payload { get; init; }         // JSON do payload
+}
+```
+
+### Tipos de Eventos Aceitos
+
+| Evento | Payload | Descrição |
+|--------|---------|-----------|
+| `TodoListCreated` | `TodoListPayload` | Cria nova lista |
+| `TodoListUpdated` | `TodoListPayload` | Atualiza lista |
+| `TodoListDeleted` | - | Soft-delete lista |
+| `TodoItemCreated` | `TodoItemPayload` | Cria novo item |
+| `TodoItemUpdated` | `TodoItemPayload` | Atualiza item |
+| `TodoItemCompleted` | `TodoItemPayload` | Completa/descompleta item |
+| `TodoItemDeleted` | - | Soft-delete item |
+
+### Payloads
+
+```csharp
+// TodoListPayload
+public record TodoListPayload
+{
+    public required string Title { get; init; }
+    public string? Description { get; init; }
+}
+
+// TodoItemPayload
+public record TodoItemPayload
+{
+    public required string Title { get; init; }
+    public string? Description { get; init; }
+    public DateTime? DueDate { get; init; }
+    public TodoPriority Priority { get; init; }
+    public required Guid TodoListId { get; init; }
+    public bool IsCompleted { get; init; }
+}
+```
+
+### Garantias do Sistema
+
+| Garantia | Implementação |
+|----------|---------------|
+| **Idempotência** | Tabela `ProcessedClientEvents` rastreia `EventId` já processados |
+| **Conflict Resolution** | Last-Write-Wins baseado em `clientTimestamp` vs `UpdatedAt` |
+| **Tenant Isolation** | Validação de `TenantId` em todas as operações |
+| **At-Least-Once** | Offset commitado apenas após processamento bem-sucedido |
+
+### Fluxo de Processamento
+
+```
+1. KafkaConsumerService recebe mensagem do tópico todo-client-events.*
+2. ClientEventProcessor.ProcessAsync() é chamado
+3. Verifica idempotência (EventId já processado?) → Skip se sim
+4. Executa handler específico por EventType
+5. Aplica Last-Write-Wins se entidade já existe
+6. Valida TenantId antes de qualquer operação
+7. Salva ProcessedClientEvent para idempotência
+8. SaveChangesAsync() → Domain Events → Outbox → Kafka
+9. Commit offset no Kafka
+```
+
+### Arquivos Importantes
+
+| Arquivo | Responsabilidade |
+|---------|------------------|
+| `Infrastructure/Messaging/KafkaConsumerService.cs` | Background service que consome Kafka |
+| `Infrastructure/Messaging/ClientEventProcessor.cs` | Processa eventos e aplica mudanças |
+| `Infrastructure/Messaging/ClientEventContext.cs` | Context para rastrear origem do evento |
+| `Domain/Entities/ProcessedClientEvent.cs` | Entidade para idempotência |
+| `Application/Common/Events/ClientTodoEvent.cs` | Contrato do evento de cliente |
+| `Application/Features/ClientEvents/Payloads/` | Payloads de TodoList e TodoItem |
+| `Application/Features/ClientEvents/Queries/` | Queries para endpoints de schema |
+| `WebApi/Controllers/ClientEventsController.cs` | Endpoints de documentação |
+
+### Endpoints de Documentação (Schema)
+
+Para facilitar a implementação do frontend:
+
+| Endpoint | Descrição |
+|----------|-----------|
+| `GET /api/v1/client-events/schema` | Schema completo do envelope e payloads |
+| `GET /api/v1/client-events/types` | Tipos de eventos aceitos com descrições |
+| `GET /api/v1/client-events/example/{eventType}` | Exemplo de evento por tipo |
 
 ---
 
