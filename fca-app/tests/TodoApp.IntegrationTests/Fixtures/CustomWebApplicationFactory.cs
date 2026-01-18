@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
 using TodoApp.Infrastructure.Data;
+using TodoApp.Infrastructure.Data.Interceptors;
 using TodoApp.Infrastructure.Messaging;
 
 namespace TodoApp.IntegrationTests.Fixtures;
@@ -37,9 +38,21 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             // Remove existing DbContext registration
             services.RemoveAll(typeof(DbContextOptions<ApplicationDbContext>));
 
-            // Add DbContext with test container connection string
-            services.AddDbContext<ApplicationDbContext>(options =>
+            // Register interceptors (same as production)
+            services.RemoveAll<SoftDeleteInterceptor>();
+            services.RemoveAll<AuditableEntityInterceptor>();
+            services.RemoveAll<IntegrationEventOutboxInterceptor>();
+            services.AddScoped<SoftDeleteInterceptor>();
+            services.AddScoped<AuditableEntityInterceptor>();
+            services.AddScoped<IntegrationEventOutboxInterceptor>();
+
+            // Add DbContext with test container connection string and interceptors
+            services.AddDbContext<ApplicationDbContext>((sp, options) =>
             {
+                options.AddInterceptors(
+                    sp.GetRequiredService<SoftDeleteInterceptor>(),
+                    sp.GetRequiredService<AuditableEntityInterceptor>(),
+                    sp.GetRequiredService<IntegrationEventOutboxInterceptor>());
                 options.UseNpgsql(_dbContainer.GetConnectionString());
             });
 
@@ -56,6 +69,14 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             if (outboxProcessorDescriptor != null)
             {
                 services.Remove(outboxProcessorDescriptor);
+            }
+
+            // Remove KafkaConsumerService in tests (we don't want Kafka consumer running)
+            var kafkaConsumerDescriptor = services
+                .FirstOrDefault(d => d.ImplementationType == typeof(KafkaConsumerService));
+            if (kafkaConsumerDescriptor != null)
+            {
+                services.Remove(kafkaConsumerDescriptor);
             }
 
             // Ensure database is created, migrated and seeded
