@@ -23,6 +23,19 @@ import {
   addUserPermissionEpic,
   removeUserPermissionEpic,
 } from '../features/users';
+import {
+  loadTodoListsEpic,
+  loadTodoListEpic,
+  createTodoListEpic,
+  updateTodoListEpic,
+  deleteTodoListEpic,
+  loadTodoItemsEpic,
+  loadTodoItemEpic,
+  createTodoItemEpic,
+  updateTodoItemEpic,
+  deleteTodoItemEpic,
+  completeTodoItemEpic,
+} from '../features/todos';
 
 export type RootEpic = Epic<UnknownAction, UnknownAction, RootState>;
 
@@ -46,6 +59,18 @@ const rootEpic = combineEpics(
   removeUserRoleEpic,
   addUserPermissionEpic,
   removeUserPermissionEpic,
+  // Todos epics
+  loadTodoListsEpic,
+  loadTodoListEpic,
+  createTodoListEpic,
+  updateTodoListEpic,
+  deleteTodoListEpic,
+  loadTodoItemsEpic,
+  loadTodoItemEpic,
+  createTodoItemEpic,
+  updateTodoItemEpic,
+  deleteTodoItemEpic,
+  completeTodoItemEpic,
 );
 
 export default rootEpic;

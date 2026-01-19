@@ -1,21 +1,28 @@
-import { useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
-import { useLayout } from '../../contexts/LayoutContext';
-import type { MenuItem } from '../../types/menu';
+import { useMemo } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLayout } from "../../contexts/LayoutContext";
+import { useAuth } from "../../hooks/useAuth";
+import type { MenuItem } from "../../types/menu";
 
 const menuConfig: MenuItem[] = [
-  { label: 'Dashboard', icon: 'pi pi-home', to: '/' },
   {
-    label: 'Cadastros',
-    icon: 'pi pi-folder',
+    label: "Tarefas",
+    icon: "pi pi-check-square",
+    to: "/todos",
+    requiredPermissions: ["TodoLists.View"],
+  },
+  {
+    label: "Cadastros",
+    icon: "pi pi-folder",
     items: [
-      { label: 'Usuarios', icon: 'pi pi-users', to: '/users', requiredPermissions: ['Users.View'] },
-      { label: 'Clientes', icon: 'pi pi-id-card', to: '/customers' },
+      {
+        label: "Usuarios",
+        icon: "pi pi-users",
+        to: "/users",
+        requiredPermissions: ["Users.View"],
+      },
     ],
   },
-  { label: 'Relatorios', icon: 'pi pi-chart-bar', to: '/reports' },
-  { label: 'Configuracoes', icon: 'pi pi-cog', to: '/settings', requiredRoles: ['admin'] },
 ];
 
 interface MenuItemComponentProps {
@@ -25,12 +32,17 @@ interface MenuItemComponentProps {
   onNavigate: (to: string) => void;
 }
 
-function MenuItemComponent({ item, isActive, collapsed, onNavigate }: MenuItemComponentProps) {
+function MenuItemComponent({
+  item,
+  isActive,
+  collapsed,
+  onNavigate,
+}: MenuItemComponentProps) {
   if (!item.to) return null;
 
   return (
     <button
-      className={`menu-item-link ${isActive ? 'active' : ''}`}
+      className={`menu-item-link ${isActive ? "active" : ""}`}
       onClick={() => onNavigate(item.to!)}
       title={collapsed ? item.label : undefined}
     >
@@ -48,7 +60,13 @@ interface MenuSectionProps {
   filterByRole: (items: MenuItem[]) => MenuItem[];
 }
 
-function MenuSection({ item, pathname, collapsed, onNavigate, filterByRole }: MenuSectionProps) {
+function MenuSection({
+  item,
+  pathname,
+  collapsed,
+  onNavigate,
+  filterByRole,
+}: MenuSectionProps) {
   const filteredItems = item.items ? filterByRole(item.items) : [];
 
   if (item.items && filteredItems.length === 0) {
@@ -110,7 +128,7 @@ export function AppSidebar() {
 
   // Check if user is Administrator (bypass all permission checks)
   const isAdmin = useMemo(
-    () => user?.isAdministrator || hasAnyRole(['Administrator']),
+    () => user?.isAdministrator || hasAnyRole(["Administrator"]),
     [user?.isAdministrator, hasAnyRole]
   );
 

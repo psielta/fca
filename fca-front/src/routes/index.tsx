@@ -1,15 +1,24 @@
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
-import { Login, Register } from '../features/auth';
-import { UserList, UserForm, UserDetail } from '../features/users';
-import { ProtectedRoute } from '../components/ProtectedRoute';
-import { AdminLayout } from '../components/layout';
-import { LayoutProvider } from '../contexts/LayoutContext';
-import { Dashboard } from '../pages/Dashboard';
-import { USER_PERMISSIONS } from '../features/users';
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { ProtectedRoute } from "../components/ProtectedRoute";
+import { AdminLayout } from "../components/layout";
+import { LayoutProvider } from "../contexts/LayoutContext";
+import { Login, Register } from "../features/auth";
+import {
+  TODO_ITEM_PERMISSIONS,
+  TODO_LIST_PERMISSIONS,
+  TodoItemsPage,
+  TodoListsPage,
+} from "../features/todos";
+import {
+  USER_PERMISSIONS,
+  UserDetail,
+  UserForm,
+  UserList,
+} from "../features/users";
 
 const router = createBrowserRouter([
   {
-    path: '/',
+    path: "/",
     element: (
       <ProtectedRoute>
         <LayoutProvider>
@@ -18,9 +27,8 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <Dashboard /> },
       {
-        path: 'users',
+        path: "users",
         children: [
           {
             index: true,
@@ -31,7 +39,7 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: 'new',
+            path: "new",
             element: (
               <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.CREATE]}>
                 <UserForm />
@@ -39,7 +47,7 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: ':id',
+            path: ":id",
             element: (
               <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.VIEW]}>
                 <UserDetail />
@@ -47,7 +55,7 @@ const router = createBrowserRouter([
             ),
           },
           {
-            path: ':id/edit',
+            path: ":id/edit",
             element: (
               <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.EDIT]}>
                 <UserForm />
@@ -57,36 +65,33 @@ const router = createBrowserRouter([
         ],
       },
       {
-        path: 'customers',
-        element: (
-          <div className="p-4">
-            <h1 className="text-2xl font-bold mb-4">Clientes</h1>
-            <p>Pagina de gerenciamento de clientes.</p>
-          </div>
-        ),
+        path: "todos",
+        children: [
+          {
+            index: true,
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[TODO_LIST_PERMISSIONS.VIEW]}
+              >
+                <TodoListsPage />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: ":listId",
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[TODO_ITEM_PERMISSIONS.VIEW]}
+              >
+                <TodoItemsPage />
+              </ProtectedRoute>
+            ),
+          },
+        ],
       },
+
       {
-        path: 'reports',
-        element: (
-          <div className="p-4">
-            <h1 className="text-2xl font-bold mb-4">Relatorios</h1>
-            <p>Pagina de relatorios.</p>
-          </div>
-        ),
-      },
-      {
-        path: 'settings',
-        element: (
-          <ProtectedRoute requiredRoles={['admin']}>
-            <div className="p-4">
-              <h1 className="text-2xl font-bold mb-4">Configuracoes</h1>
-              <p>Pagina de configuracoes do sistema.</p>
-            </div>
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'profile',
+        path: "profile",
         element: (
           <div className="p-4">
             <h1 className="text-2xl font-bold mb-4">Meu Perfil</h1>
@@ -97,15 +102,15 @@ const router = createBrowserRouter([
     ],
   },
   {
-    path: '/login',
+    path: "/login",
     element: <Login />,
   },
   {
-    path: '/register',
+    path: "/register",
     element: <Register />,
   },
   {
-    path: '/unauthorized',
+    path: "/unauthorized",
     element: (
       <div className="flex align-items-center justify-content-center min-h-screen">
         <div className="text-center">
