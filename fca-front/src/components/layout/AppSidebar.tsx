@@ -10,7 +10,7 @@ const menuConfig: MenuItem[] = [
     label: 'Cadastros',
     icon: 'pi pi-folder',
     items: [
-      { label: 'Usuarios', icon: 'pi pi-users', to: '/users', requiredRoles: ['admin'] },
+      { label: 'Usuarios', icon: 'pi pi-users', to: '/users', requiredPermissions: ['Users.View'] },
       { label: 'Clientes', icon: 'pi pi-id-card', to: '/customers' },
     ],
   },
@@ -105,19 +105,41 @@ function MenuSection({ item, pathname, collapsed, onNavigate, filterByRole }: Me
 export function AppSidebar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { hasAnyRole } = useAuth();
+  const { user, hasAnyRole, hasAnyPermission } = useAuth();
   const { sidebarCollapsed, isMobile, setSidebarVisible } = useLayout();
+
+  // Check if user is Administrator (bypass all permission checks)
+  const isAdmin = useMemo(
+    () => user?.isAdministrator || hasAnyRole(['Administrator']),
+    [user?.isAdministrator, hasAnyRole]
+  );
 
   const filterByRole = useMemo(() => {
     return (items: MenuItem[]): MenuItem[] => {
       return items.filter((item) => {
-        if (!item.requiredRoles || item.requiredRoles.length === 0) {
+        // Administrators have access to everything
+        if (isAdmin) {
           return true;
         }
-        return hasAnyRole(item.requiredRoles);
+
+        // Check required roles
+        if (item.requiredRoles && item.requiredRoles.length > 0) {
+          if (!hasAnyRole(item.requiredRoles)) {
+            return false;
+          }
+        }
+
+        // Check required permissions
+        if (item.requiredPermissions && item.requiredPermissions.length > 0) {
+          if (!hasAnyPermission(item.requiredPermissions)) {
+            return false;
+          }
+        }
+
+        return true;
       });
     };
-  }, [hasAnyRole]);
+  }, [isAdmin, hasAnyRole, hasAnyPermission]);
 
   const filteredMenu = useMemo(() => {
     return filterByRole(menuConfig);

@@ -57,8 +57,8 @@ export function AppTopbar() {
           onClick={toggleSidebar}
         />
         <a href="/" className="layout-topbar-logo">
-          <i className="pi pi-box" style={{ fontSize: '1.5rem', color: '#3b82f6' }} />
-          <span>FCA Admin</span>
+          <img src="/logo.svg" alt="FCA Logo" style={{ height: '32px', width: 'auto' }} />
+          <span>FCA</span>
         </a>
       </div>
 
@@ -79,7 +79,7 @@ export function AppTopbar() {
             label={getInitials(user?.fullName)}
             shape="circle"
             size="normal"
-            style={{ backgroundColor: '#3b82f6', color: '#ffffff' }}
+            style={{ backgroundColor: '#ff2681', color: '#ffffff' }}
           />
         </div>
 
