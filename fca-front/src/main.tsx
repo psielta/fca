@@ -13,6 +13,7 @@ import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 
 import './index.css'
+import './theme-overrides.css'
 
 // Initialize auth state from localStorage
 store.dispatch(initAuth())

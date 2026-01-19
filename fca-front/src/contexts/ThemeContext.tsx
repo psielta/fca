@@ -21,8 +21,8 @@ const ThemeContext = createContext<ThemeContextProps | undefined>(undefined);
 
 const STORAGE_KEY = 'fca-theme-mode';
 const THEMES = {
-  light: 'lara-light-indigo',
-  dark: 'lara-dark-indigo',
+  light: 'lara-light-pink',
+  dark: 'lara-dark-pink',
 } as const;
 
 function getSystemTheme(): ResolvedTheme {
@@ -60,7 +60,6 @@ function loadPrimeReactTheme(theme: ResolvedTheme) {
   let linkElement = document.getElementById(themeId) as HTMLLinkElement | null;
 
   const themeName = THEMES[theme];
-  // Use CDN for PrimeReact themes to ensure they load correctly
   const href = `https://unpkg.com/primereact/resources/themes/${themeName}/theme.css`;
 
   if (!linkElement) {

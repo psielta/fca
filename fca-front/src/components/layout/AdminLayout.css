@@ -1,40 +1,14 @@
-/* Light theme (default) */
+/* Admin Layout - Uses PrimeReact CSS variables */
+
 :root {
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 70px;
   --topbar-height: 60px;
-  --layout-surface: #ffffff;
-  --layout-surface-alt: #f8fafc;
-  --layout-text: #1e293b;
-  --layout-text-secondary: #64748b;
-  --layout-border: #e2e8f0;
-  --layout-topbar-bg: #ffffff;
-  --layout-topbar-border: #e2e8f0;
-  --layout-topbar-hover: #f1f5f9;
-  --layout-main-bg: #f8fafc;
-  --layout-shadow: rgba(0, 0, 0, 0.1);
-  --layout-sidebar-bg: #1e293b;
-  --layout-sidebar-text: #e2e8f0;
-  --layout-sidebar-hover: #334155;
-  --layout-sidebar-active: #3b82f6;
-}
-
-/* Dark theme */
-:root[data-theme="dark"] {
-  --layout-surface: #1e1e2e;
-  --layout-surface-alt: #181825;
-  --layout-text: #cdd6f4;
-  --layout-text-secondary: #a6adc8;
-  --layout-border: #313244;
-  --layout-topbar-bg: #1e1e2e;
-  --layout-topbar-border: #313244;
-  --layout-topbar-hover: #313244;
-  --layout-main-bg: #181825;
-  --layout-shadow: rgba(0, 0, 0, 0.3);
-  --layout-sidebar-bg: #11111b;
-  --layout-sidebar-text: #cdd6f4;
-  --layout-sidebar-hover: #1e1e2e;
-  --layout-sidebar-active: #3b82f6;
+  /* Sidebar always dark - fixed colors */
+  --sidebar-bg: #1e293b;
+  --sidebar-text: #f8fafc;
+  --sidebar-hover: #334155;
+  --sidebar-active: var(--primary-color);
 }
 
 /* Layout Wrapper */
@@ -51,14 +25,13 @@
   left: 0;
   right: 0;
   height: var(--topbar-height);
-  background: var(--layout-topbar-bg);
-  border-bottom: 1px solid var(--layout-topbar-border);
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--surface-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 1.5rem;
   z-index: 1000;
-  box-shadow: 0 1px 3px var(--layout-shadow);
 }
 
 .layout-topbar-left {
@@ -82,7 +55,7 @@
 .layout-topbar-logo span {
   font-size: 1.25rem;
   font-weight: 600;
-  color: var(--layout-text);
+  color: var(--text-color);
 }
 
 .layout-topbar-right {
@@ -102,7 +75,7 @@
 }
 
 .layout-topbar-user:hover {
-  background-color: var(--layout-topbar-hover);
+  background-color: var(--surface-hover);
 }
 
 .layout-topbar-user-info {
@@ -114,12 +87,12 @@
 .layout-topbar-user-name {
   font-weight: 600;
   font-size: 0.875rem;
-  color: var(--layout-text);
+  color: var(--text-color);
 }
 
 .layout-topbar-user-role {
   font-size: 0.75rem;
-  color: var(--layout-text-secondary);
+  color: var(--text-color-secondary);
 }
 
 /* Sidebar Desktop */
@@ -129,7 +102,7 @@
   left: 0;
   bottom: 0;
   width: var(--sidebar-width);
-  background: var(--layout-sidebar-bg);
+  background: var(--sidebar-bg);
   overflow-y: auto;
   overflow-x: hidden;
   transition: width 0.3s ease;
@@ -160,7 +133,7 @@
 .layout-sidebar .p-panelmenu .p-panelmenu-header-content {
   background: transparent;
   border: none;
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
   padding: 0.875rem 1.5rem;
   font-weight: 500;
   transition: all 0.2s;
@@ -168,12 +141,12 @@
 
 .layout-sidebar .p-panelmenu .p-panelmenu-header > a:hover,
 .layout-sidebar .p-panelmenu .p-panelmenu-header-content:hover {
-  background: var(--layout-sidebar-hover);
+  background: var(--sidebar-hover);
 }
 
 .layout-sidebar .p-panelmenu .p-panelmenu-header.p-highlight > a,
 .layout-sidebar .p-panelmenu .p-panelmenu-header.p-highlight .p-panelmenu-header-content {
-  background: var(--layout-sidebar-active);
+  background: var(--sidebar-active);
   color: #ffffff;
 }
 
@@ -184,28 +157,28 @@
 }
 
 .layout-sidebar .p-panelmenu .p-menuitem-link {
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
   padding: 0.75rem 1.5rem 0.75rem 2.5rem;
   transition: all 0.2s;
 }
 
 .layout-sidebar .p-panelmenu .p-menuitem-link:hover {
-  background: var(--layout-sidebar-hover);
+  background: var(--sidebar-hover);
 }
 
 .layout-sidebar .p-panelmenu .p-menuitem.active > .p-menuitem-link,
 .layout-sidebar .p-panelmenu .p-menuitem-link.active {
-  background: var(--layout-sidebar-active);
+  background: var(--sidebar-active);
   color: #ffffff;
 }
 
 .layout-sidebar .p-panelmenu .p-menuitem-icon {
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
   margin-right: 0.75rem;
 }
 
 .layout-sidebar .p-panelmenu .p-submenu-icon {
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
 }
 
 /* Collapsed sidebar - hide text */
@@ -232,7 +205,7 @@
   margin-top: var(--topbar-height);
   padding: 1.5rem;
   min-height: calc(100vh - var(--topbar-height));
-  background: var(--layout-main-bg);
+  background: var(--surface-ground);
   transition: margin-left 0.3s ease;
 }
 
@@ -266,12 +239,12 @@
 /* Mobile Sidebar Overlay (PrimeReact Sidebar) */
 .layout-mobile-sidebar {
   width: var(--sidebar-width) !important;
-  background: var(--layout-sidebar-bg) !important;
+  background: var(--sidebar-bg) !important;
 }
 
 .layout-mobile-sidebar .p-sidebar-header {
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--layout-sidebar-hover);
+  border-bottom: 1px solid var(--sidebar-hover);
 }
 
 .layout-mobile-sidebar .p-sidebar-content {
@@ -279,11 +252,11 @@
 }
 
 .layout-mobile-sidebar .p-sidebar-close {
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
 }
 
 .layout-mobile-sidebar .p-sidebar-close:hover {
-  background: var(--layout-sidebar-hover);
+  background: var(--sidebar-hover);
 }
 
 /* Menu Item with Navigation */
@@ -293,7 +266,7 @@
   gap: 0.75rem;
   width: 100%;
   padding: 0.875rem 1.5rem;
-  color: var(--layout-sidebar-text);
+  color: var(--sidebar-text);
   text-decoration: none;
   transition: all 0.2s;
   border: none;
@@ -302,11 +275,11 @@
 }
 
 .menu-item-link:hover {
-  background: var(--layout-sidebar-hover);
+  background: var(--sidebar-hover);
 }
 
 .menu-item-link.active {
-  background: var(--layout-sidebar-active);
+  background: var(--sidebar-active);
   color: #ffffff;
 }
 
@@ -337,14 +310,14 @@
 .menu-section {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--layout-sidebar-hover);
+  border-top: 1px solid var(--sidebar-hover);
 }
 
 .menu-section-label {
   padding: 0.5rem 1.5rem;
   font-size: 0.75rem;
   text-transform: uppercase;
-  color: #94a3b8;
+  color: var(--surface-400);
   font-weight: 600;
   letter-spacing: 0.05em;
 }
@@ -388,7 +361,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--layout-surface);
+  background: var(--surface-ground);
   opacity: 0.9;
   z-index: 9999;
 }
