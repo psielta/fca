@@ -110,6 +110,13 @@ public class UserManagementService(
         // Add default User role
         await userManager.AddToRoleAsync(user, Roles.User);
 
+        // Save default permissions as explicit claims
+        var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
+        foreach (var permission in defaultPermissions)
+        {
+            await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
+        }
+
         return user.Id;
     }
 
@@ -317,25 +324,13 @@ public class UserManagementService(
             return Permissions.All.ToList();
         }
 
-        // Get permissions from user claims
+        // Get permissions from user claims (explicit permissions only)
         var claims = await userManager.GetClaimsAsync(user);
-        var permissions = claims
+        return claims
             .Where(c => c.Type == PermissionClaimType)
             .Select(c => c.Value)
             .Distinct()
             .ToList();
-
-        // If user has no specific permissions, assign default permissions for their roles
-        if (permissions.Count == 0)
-        {
-            foreach (var role in roles)
-            {
-                var defaultPermissions = Roles.GetDefaultPermissions(role);
-                permissions.AddRange(defaultPermissions);
-            }
-        }
-
-        return permissions.Distinct().ToList();
     }
 
     /// <summary>

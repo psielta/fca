@@ -36,16 +36,16 @@ public class UsersControllerTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task GetAll_AsRegularUser_ShouldReturn403()
+    public async Task GetAll_AsRegularUser_ShouldReturn200()
     {
-        // Arrange - Regular users (User role) don't have Users.View permission
+        // Arrange - Regular users (User role) have Users.View permission by default
         var client = await CreateRegularUserClientAsync();
 
         // Act
         var response = await client.GetAsync("/api/v1/users");
 
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Assert - User role includes Users.View permission
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -528,6 +528,83 @@ public class UsersControllerTests : IntegrationTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task RemovePermission_DefaultPermission_ShouldReturn204()
+    {
+        // Arrange - With explicit permissions model, default permissions are saved as claims
+        // and can be removed without adding them first
+        var client = await CreateAdminClientAsync();
+
+        var email = $"removedefault_{Guid.NewGuid():N}@example.com";
+        var createResponse = await client.PostAsJsonAsync("/api/v1/users",
+            new CreateUserCommand(email, "Password123!", "Remove Default Permission User"));
+        var createdUser = await createResponse.Content.ReadFromJsonAsync<CreateUserResponse>();
+
+        // Act - Remove a default permission (Users.View is a default permission for User role)
+        var response = await client.DeleteAsync($"/api/v1/users/{createdUser!.Id}/permissions/Users.View");
+
+        // Assert - Should succeed because default permissions are saved as explicit claims
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task GetAll_AsUserWithRemovedViewPermission_ShouldReturn403()
+    {
+        // Arrange - Remove Users.View permission from a regular user
+        var adminClient = await CreateAdminClientAsync();
+        var email = $"noperm_{Guid.NewGuid():N}@example.com";
+        var password = "Test@123456";
+
+        var createResponse = await adminClient.PostAsJsonAsync("/api/v1/users",
+            new CreateUserCommand(email, password, "No Permission User"));
+        var createdUser = await createResponse.Content.ReadFromJsonAsync<CreateUserResponse>();
+
+        // Remove the Users.View permission (which is saved as an explicit claim by default)
+        await adminClient.DeleteAsync($"/api/v1/users/{createdUser!.Id}/permissions/Users.View");
+
+        // Login as the user to get a new token without the permission
+        var authResponse = await LoginUserAsync(email, password);
+        var userClient = Factory.CreateClient();
+        userClient.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", authResponse.Token);
+
+        // Act
+        var response = await userClient.GetAsync("/api/v1/users");
+
+        // Assert - Should be forbidden because Users.View was removed
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task CreateUser_ShouldSaveDefaultPermissionsAsClaims()
+    {
+        // Arrange
+        var adminClient = await CreateAdminClientAsync();
+        var email = $"defaultperms_{Guid.NewGuid():N}@example.com";
+
+        // Act - Create a user
+        var createResponse = await adminClient.PostAsJsonAsync("/api/v1/users",
+            new CreateUserCommand(email, "Password123!", "Default Permissions User"));
+        var createdUser = await createResponse.Content.ReadFromJsonAsync<CreateUserResponse>();
+
+        // Get the user's permissions
+        var permissionsResponse = await adminClient.GetAsync($"/api/v1/users/{createdUser!.Id}/permissions");
+        var permissions = await permissionsResponse.Content.ReadFromJsonAsync<List<string>>();
+
+        // Assert - Should have all default permissions for User role
+        permissions.Should().NotBeNull();
+        permissions.Should().Contain(Permissions.TodoLists.View);
+        permissions.Should().Contain(Permissions.TodoLists.Create);
+        permissions.Should().Contain(Permissions.TodoLists.Edit);
+        permissions.Should().Contain(Permissions.TodoLists.Delete);
+        permissions.Should().Contain(Permissions.TodoItems.View);
+        permissions.Should().Contain(Permissions.TodoItems.Create);
+        permissions.Should().Contain(Permissions.TodoItems.Edit);
+        permissions.Should().Contain(Permissions.TodoItems.Delete);
+        permissions.Should().Contain(Permissions.TodoItems.Complete);
+        permissions.Should().Contain(Permissions.Users.View);
     }
 
     #endregion

@@ -83,6 +83,12 @@ public class AuthController(
         // First user in tenant gets Administrator role (always the case for new tenants)
         await userManager.AddToRoleAsync(user, Roles.Administrator);
 
+        // Save all permissions as explicit claims for consistency
+        foreach (var permission in Permissions.All)
+        {
+            await userManager.AddClaimAsync(user, new Claim(PermissionClaimType, permission));
+        }
+
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetUserPermissionsAsync(user, roles);
         var token = jwtService.GenerateToken(user.Id, user.Email!, user.FullName, tenant.Id, roles, permissions);

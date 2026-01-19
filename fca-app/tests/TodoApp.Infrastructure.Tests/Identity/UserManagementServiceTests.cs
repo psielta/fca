@@ -95,6 +95,62 @@ public class UserManagementServiceTests
         result!.Permissions.Should().BeEquivalentTo(Permissions.All);
     }
 
+    [Fact]
+    public async Task GetUserByIdAsync_ForUserWithNoClaims_ShouldReturnEmptyPermissions()
+    {
+        // Arrange - User with no permission claims (explicit permissions only)
+        var user = new ApplicationUser
+        {
+            Id = "user-123",
+            Email = "user@example.com",
+            FullName = "Test User",
+            TenantId = _testTenantId
+        };
+
+        _userManager.FindByIdAsync("user-123").Returns(user);
+        _userManager.GetRolesAsync(user).Returns(new List<string> { Roles.User });
+        _userManager.GetClaimsAsync(user).Returns(new List<Claim>());
+
+        // Act
+        var result = await _service.GetUserByIdAsync("user-123");
+
+        // Assert - With explicit permissions model, no claims = no permissions
+        result.Should().NotBeNull();
+        result!.Permissions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUserByIdAsync_ForUserWithExplicitClaims_ShouldReturnOnlyThoseClaims()
+    {
+        // Arrange - User with explicit permission claims
+        var user = new ApplicationUser
+        {
+            Id = "user-123",
+            Email = "user@example.com",
+            FullName = "Test User",
+            TenantId = _testTenantId
+        };
+
+        var claims = new List<Claim>
+        {
+            new("permission", Permissions.TodoLists.View),
+            new("permission", Permissions.TodoLists.Create)
+        };
+
+        _userManager.FindByIdAsync("user-123").Returns(user);
+        _userManager.GetRolesAsync(user).Returns(new List<string> { Roles.User });
+        _userManager.GetClaimsAsync(user).Returns(claims);
+
+        // Act
+        var result = await _service.GetUserByIdAsync("user-123");
+
+        // Assert - Should return only explicit claims
+        result.Should().NotBeNull();
+        result!.Permissions.Should().HaveCount(2);
+        result.Permissions.Should().Contain(Permissions.TodoLists.View);
+        result.Permissions.Should().Contain(Permissions.TodoLists.Create);
+    }
+
     #endregion
 
     #region CreateUserAsync Tests
@@ -108,6 +164,8 @@ public class UserManagementServiceTests
             .Returns(IdentityResult.Success);
         _userManager.AddToRoleAsync(Arg.Any<ApplicationUser>(), Roles.User)
             .Returns(IdentityResult.Success);
+        _userManager.AddClaimAsync(Arg.Any<ApplicationUser>(), Arg.Any<Claim>())
+            .Returns(IdentityResult.Success);
 
         // Act
         var result = await _service.CreateUserAsync("new@example.com", "Password123!", "New User");
@@ -116,6 +174,36 @@ public class UserManagementServiceTests
         result.Should().NotBeNullOrEmpty();
         await _userManager.Received(1).CreateAsync(Arg.Any<ApplicationUser>(), "Password123!");
         await _userManager.Received(1).AddToRoleAsync(Arg.Any<ApplicationUser>(), Roles.User);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_ShouldAddDefaultPermissionsAsClaims()
+    {
+        // Arrange
+        _userManager.FindByEmailAsync("new@example.com").Returns((ApplicationUser?)null);
+        _userManager.CreateAsync(Arg.Any<ApplicationUser>(), "Password123!")
+            .Returns(IdentityResult.Success);
+        _userManager.AddToRoleAsync(Arg.Any<ApplicationUser>(), Roles.User)
+            .Returns(IdentityResult.Success);
+        _userManager.AddClaimAsync(Arg.Any<ApplicationUser>(), Arg.Any<Claim>())
+            .Returns(IdentityResult.Success);
+
+        var defaultPermissions = Roles.GetDefaultPermissions(Roles.User);
+
+        // Act
+        await _service.CreateUserAsync("new@example.com", "Password123!", "New User");
+
+        // Assert - Should add one claim for each default permission
+        await _userManager.Received(defaultPermissions.Count)
+            .AddClaimAsync(Arg.Any<ApplicationUser>(), Arg.Any<Claim>());
+
+        // Verify each default permission was added as a claim
+        foreach (var permission in defaultPermissions)
+        {
+            await _userManager.Received(1).AddClaimAsync(
+                Arg.Any<ApplicationUser>(),
+                Arg.Is<Claim>(c => c.Type == "permission" && c.Value == permission));
+        }
     }
 
     [Fact]
