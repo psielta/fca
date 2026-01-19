@@ -35,6 +35,7 @@ import {
   updateTodoItemEpic,
   deleteTodoItemEpic,
   completeTodoItemEpic,
+  incompleteTodoItemEpic,
 } from '../features/todos';
 
 export type RootEpic = Epic<UnknownAction, UnknownAction, RootState>;
@@ -71,6 +72,7 @@ const rootEpic = combineEpics(
   updateTodoItemEpic,
   deleteTodoItemEpic,
   completeTodoItemEpic,
+  incompleteTodoItemEpic,
 );
 
 export default rootEpic;

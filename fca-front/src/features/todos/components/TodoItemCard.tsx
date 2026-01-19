@@ -7,6 +7,7 @@ import type { TodoItem } from '../todos.types';
 interface TodoItemCardProps {
   todoItem: TodoItem;
   onComplete?: (todoItem: TodoItem) => void;
+  onIncomplete?: (todoItem: TodoItem) => void;
   onEdit?: (todoItem: TodoItem) => void;
   onDelete?: (todoItem: TodoItem) => void;
   canComplete?: boolean;
@@ -19,6 +20,7 @@ interface TodoItemCardProps {
 export function TodoItemCard({
   todoItem,
   onComplete,
+  onIncomplete,
   onEdit,
   onDelete,
   canComplete = false,
@@ -50,17 +52,23 @@ export function TodoItemCard({
       }}
     >
       <div className="flex align-items-start gap-3">
-        {/* Checkbox */}
-        {canComplete && !todoItem.isCompleted && (
+        {/* Checkbox for toggling completion */}
+        {canComplete && (
           <div className="pt-1">
             <Checkbox
               checked={todoItem.isCompleted || false}
-              onChange={() => onComplete?.(todoItem)}
+              onChange={() => {
+                if (todoItem.isCompleted) {
+                  onIncomplete?.(todoItem);
+                } else {
+                  onComplete?.(todoItem);
+                }
+              }}
               disabled={completeLoading}
             />
           </div>
         )}
-        {todoItem.isCompleted && (
+        {!canComplete && todoItem.isCompleted && (
           <div className="pt-1">
             <i className="pi pi-check-circle text-green-500 text-xl" />
           </div>

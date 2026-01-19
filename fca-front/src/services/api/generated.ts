@@ -87,6 +87,12 @@ export interface IClient {
      */
     complete(id: string, signal?: AbortSignal): Promise<void>;
     /**
+     * Marca um item de tarefa como nao concluido
+     * @param id ID do item de tarefa (GUID)
+     * @return Item de tarefa marcado como nao concluido
+     */
+    incomplete(id: string, signal?: AbortSignal): Promise<void>;
+    /**
      * Lista todas as listas de tarefas do usuário autenticado
      * @param page (optional) Número da página (padrão: 1)
      * @param pageSize (optional) Quantidade de itens por página (padrão: 20)
@@ -1011,6 +1017,79 @@ export class Client implements IClient {
     }
 
     protected processComplete(response: AxiosResponse): Promise<void> {
+        const status = response.status;
+        let _headers: any = {};
+        if (response.headers && typeof response.headers === "object") {
+            for (const k in response.headers) {
+                if (response.headers.hasOwnProperty(k)) {
+                    _headers[k] = response.headers[k];
+                }
+            }
+        }
+        if (status === 204) {
+            const _responseText = response.data;
+            return Promise.resolve<void>(null as any);
+
+        } else if (status === 401) {
+            const _responseText = response.data;
+            let result401: any = null;
+            let resultData401  = _responseText;
+            result401 = ProblemDetails.fromJS(resultData401);
+            return throwException("Usu\u00e1rio n\u00e3o autenticado", status, _responseText, _headers, result401);
+
+        } else if (status === 403) {
+            const _responseText = response.data;
+            let result403: any = null;
+            let resultData403  = _responseText;
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("Usu\u00e1rio n\u00e3o possui permiss\u00e3o", status, _responseText, _headers, result403);
+
+        } else if (status === 404) {
+            const _responseText = response.data;
+            let result404: any = null;
+            let resultData404  = _responseText;
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Item de tarefa n\u00e3o encontrado", status, _responseText, _headers, result404);
+
+        } else if (status !== 200 && status !== 204) {
+            const _responseText = response.data;
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * Marca um item de tarefa como nao concluido
+     * @param id ID do item de tarefa (GUID)
+     * @return Item de tarefa marcado como nao concluido
+     */
+    incomplete(id: string, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/v1/TodoItems/{id}/incomplete";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: AxiosRequestConfig = {
+            method: "PATCH",
+            url: url_,
+            headers: {
+            },
+            signal
+        };
+
+        return this.instance.request(options_).catch((_error: any) => {
+            if (isAxiosError(_error) && _error.response) {
+                return _error.response;
+            } else {
+                throw _error;
+            }
+        }).then((_response: AxiosResponse) => {
+            return this.processIncomplete(_response);
+        });
+    }
+
+    protected processIncomplete(response: AxiosResponse): Promise<void> {
         const status = response.status;
         let _headers: any = {};
         if (response.headers && typeof response.headers === "object") {
@@ -4378,6 +4457,7 @@ export enum TodoPriority {
     _1 = 1,
     _2 = 2,
     _3 = 3,
+    _4 = 4,
 }
 
 /** Comando para atualizar um item de tarefa existente */

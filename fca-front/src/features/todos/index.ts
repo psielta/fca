@@ -104,6 +104,9 @@ export {
   completeTodoItemRequest,
   completeTodoItemSuccess,
   completeTodoItemFailure,
+  incompleteTodoItemRequest,
+  incompleteTodoItemSuccess,
+  incompleteTodoItemFailure,
   // Utility actions
   clearSelectedTodoList,
   clearSelectedTodoItem,
@@ -131,6 +134,7 @@ export {
   updateTodoItemEpic,
   deleteTodoItemEpic,
   completeTodoItemEpic,
+  incompleteTodoItemEpic,
 } from './todos.epic';
 
 // Hooks

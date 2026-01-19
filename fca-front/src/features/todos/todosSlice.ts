@@ -332,6 +332,38 @@ const todosSlice = createSlice({
       state.error = action.payload;
     },
 
+    // Incomplete todo item (revert from completed)
+    incompleteTodoItemRequest(state, _action: PayloadAction<string>) {
+      state.todoItemsCompleteState = 'pending';
+      state.error = null;
+    },
+    incompleteTodoItemSuccess(state, action: PayloadAction<string>) {
+      state.todoItemsCompleteState = 'completed';
+      const index = state.todoItems.findIndex((i) => i.id === action.payload);
+      if (index !== -1) {
+        state.todoItems[index].isCompleted = false;
+        state.todoItems[index].completedAt = undefined;
+      }
+      if (state.selectedTodoItem?.id === action.payload) {
+        state.selectedTodoItem.isCompleted = false;
+        state.selectedTodoItem.completedAt = undefined;
+      }
+      // Update list completed count
+      if (state.currentTodoListId) {
+        const listIndex = state.todoLists.findIndex((l) => l.id === state.currentTodoListId);
+        if (listIndex !== -1) {
+          state.todoLists[listIndex].completedItemCount = Math.max(
+            0,
+            (state.todoLists[listIndex].completedItemCount || 0) - 1
+          );
+        }
+      }
+    },
+    incompleteTodoItemFailure(state, action: PayloadAction<string>) {
+      state.todoItemsCompleteState = 'error';
+      state.error = action.payload;
+    },
+
     // ========== Utility Actions ==========
 
     clearSelectedTodoList(state) {
@@ -428,6 +460,9 @@ export const {
   completeTodoItemRequest,
   completeTodoItemSuccess,
   completeTodoItemFailure,
+  incompleteTodoItemRequest,
+  incompleteTodoItemSuccess,
+  incompleteTodoItemFailure,
   // Utilities
   clearSelectedTodoList,
   clearSelectedTodoItem,

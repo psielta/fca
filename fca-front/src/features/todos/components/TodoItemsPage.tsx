@@ -14,6 +14,7 @@ import {
   updateTodoItemRequest,
   deleteTodoItemRequest,
   completeTodoItemRequest,
+  incompleteTodoItemRequest,
   clearSelectedTodoList,
   clearTodoItems,
   resetTodoItemsSaveState,
@@ -143,13 +144,13 @@ export function TodoItemsPage() {
     }
   }, [deleteState, error, dispatch]);
 
-  // Handle complete state changes
+  // Handle complete/incomplete state changes
   useEffect(() => {
     if (completeState === 'completed') {
       toast.current?.show({
         severity: 'success',
         summary: 'Sucesso',
-        detail: 'Tarefa concluida com sucesso',
+        detail: 'Status da tarefa atualizado com sucesso',
         life: 3000,
       });
       dispatch(resetTodoItemsCompleteState());
@@ -167,6 +168,12 @@ export function TodoItemsPage() {
   const handleComplete = (todoItem: TodoItem) => {
     if (todoItem.id) {
       dispatch(completeTodoItemRequest(todoItem.id));
+    }
+  };
+
+  const handleIncomplete = (todoItem: TodoItem) => {
+    if (todoItem.id) {
+      dispatch(incompleteTodoItemRequest(todoItem.id));
     }
   };
 
@@ -349,6 +356,7 @@ export function TodoItemsPage() {
                 key={todoItem.id}
                 todoItem={todoItem}
                 onComplete={canCompleteItems ? handleComplete : undefined}
+                onIncomplete={canCompleteItems ? handleIncomplete : undefined}
                 onEdit={canEditItems ? handleEdit : undefined}
                 onDelete={canDeleteItems ? handleDelete : undefined}
                 canComplete={canCompleteItems}

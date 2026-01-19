@@ -47,6 +47,9 @@ import {
   completeTodoItemRequest,
   completeTodoItemSuccess,
   completeTodoItemFailure,
+  incompleteTodoItemRequest,
+  incompleteTodoItemSuccess,
+  incompleteTodoItemFailure,
 } from './todosSlice';
 
 const client = new Client('http://localhost:5000', apiClient);
@@ -231,6 +234,18 @@ export const completeTodoItemEpic: Epic<UnknownAction, UnknownAction, RootState>
       from(client.complete(action.payload)).pipe(
         map(() => completeTodoItemSuccess(action.payload)),
         catchError((error) => of(completeTodoItemFailure(extractErrorMessage(error))))
+      )
+    )
+  );
+
+// Incomplete todo item (revert from completed)
+export const incompleteTodoItemEpic: Epic<UnknownAction, UnknownAction, RootState> = (action$) =>
+  action$.pipe(
+    filter(incompleteTodoItemRequest.match),
+    switchMap((action) =>
+      from(client.incomplete(action.payload)).pipe(
+        map(() => incompleteTodoItemSuccess(action.payload)),
+        catchError((error) => of(incompleteTodoItemFailure(extractErrorMessage(error))))
       )
     )
   );
