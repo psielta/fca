@@ -49,7 +49,7 @@ public static class RateLimitingExtensions
                     userId ?? "anonymous",
                     _ => new SlidingWindowRateLimiterOptions
                     {
-                        PermitLimit = userId != null ? 200 : 30,
+                        PermitLimit = userId != null ? 1000 : 100,
                         Window = TimeSpan.FromSeconds(60),
                         SegmentsPerWindow = 6
                     });
@@ -62,7 +62,7 @@ public static class RateLimitingExtensions
                 return RateLimitPartition.GetSlidingWindowLimiter(ip,
                     _ => new SlidingWindowRateLimiterOptions
                     {
-                        PermitLimit = 30,
+                        PermitLimit = 100,
                         Window = TimeSpan.FromSeconds(60),
                         SegmentsPerWindow = 6
                     });
