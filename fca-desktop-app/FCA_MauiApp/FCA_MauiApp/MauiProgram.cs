@@ -1,5 +1,7 @@
 using FCA_MauiApp.Extensions;
 using FCA_MauiApp.Logging;
+using FCA_MauiApp.Services.Kafka;
+using FCA_MauiApp.Services.Outbox;
 using Serilog;
 
 namespace FCA_MauiApp;
@@ -24,7 +26,21 @@ public static class MauiProgram
         // Configurar todos os servicos da aplicacao
         builder.Services.AddAppServices();
         builder.Services.AddApiClients();
+        builder.Services.AddKafkaServices();
+        builder.Services.AddOutboxServices();
 
-        return builder.Build();
+        var app = builder.Build();
+
+        // Start Kafka consumer service
+        var kafkaService = app.Services.GetRequiredService<KafkaConsumerService>();
+        kafkaService.Start();
+        Log.Information("Kafka consumer service iniciado");
+
+        // Start Outbox relay service
+        var outboxRelayService = app.Services.GetRequiredService<OutboxRelayService>();
+        outboxRelayService.Start();
+        Log.Information("Outbox relay service iniciado");
+
+        return app;
     }
 }

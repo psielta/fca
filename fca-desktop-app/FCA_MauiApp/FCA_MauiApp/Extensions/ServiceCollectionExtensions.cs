@@ -4,7 +4,13 @@ using FCA_MauiApp.Data;
 using FCA_MauiApp.Mapping;
 using FCA_MauiApp.Services;
 using FCA_MauiApp.Services.Auth;
+using FCA_MauiApp.Services.Client;
+using FCA_MauiApp.Services.Connectivity;
+using FCA_MauiApp.Services.Kafka;
+using FCA_MauiApp.Services.Outbox;
 using FCA_MauiApp.Services.Session;
+using FCA_MauiApp.Services.Sync;
+using FCA_MauiApp.Services.Todo;
 using FCA_MauiApp.ViewModels;
 using FCA_MauiApp.Pages;
 using FCA_MauiApp.Pages.Admin;
@@ -99,6 +105,47 @@ public static class ServiceCollectionExtensions
 
         // Auth service (depends on IClient, so must be registered after IClient)
         services.AddSingleton<IAuthService, AuthService>();
+
+        return services;
+    }
+
+    public static IServiceCollection AddKafkaServices(this IServiceCollection services, KafkaSettings? kafkaSettings = null)
+    {
+        kafkaSettings ??= KafkaSettings.Default;
+
+        // Kafka configuration
+        services.AddSingleton(kafkaSettings);
+
+        // Todo sync service (scoped because it uses DbContext)
+        services.AddScoped<ITodoSyncService, TodoSyncService>();
+
+        // Kafka consumer service (singleton because it's a background service)
+        services.AddSingleton<KafkaConsumerService>();
+        services.AddSingleton<IKafkaConsumerService>(sp => sp.GetRequiredService<KafkaConsumerService>());
+
+        // Kafka producer service
+        services.AddSingleton<IKafkaProducerService, KafkaProducerService>();
+
+        return services;
+    }
+
+    public static IServiceCollection AddOutboxServices(this IServiceCollection services)
+    {
+        // Connectivity service for monitoring online/offline status
+        services.AddSingleton<IConnectivityService, ConnectivityService>();
+
+        // Client ID service for unique device identification
+        services.AddSingleton<IClientIdService, ClientIdService>();
+
+        // Outbox service for managing outbox events
+        services.AddSingleton<IOutboxService, OutboxService>();
+
+        // Outbox relay service (background service)
+        services.AddSingleton<OutboxRelayService>();
+        services.AddSingleton<IOutboxRelayService>(sp => sp.GetRequiredService<OutboxRelayService>());
+
+        // Todo service with outbox pattern
+        services.AddScoped<ITodoService, TodoService>();
 
         return services;
     }

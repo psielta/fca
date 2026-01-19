@@ -1,6 +1,7 @@
 using FCA_MauiApp.Data;
 using FCA_MauiApp.Logging;
 using FCA_MauiApp.Services.Auth;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -20,11 +21,11 @@ public partial class App : Application
 
         try
         {
-            // Criar banco de dados se nao existir
+            // Aplicar migrations pendentes (cria banco se nao existir)
             using var scope = serviceProvider.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            dbContext.Database.EnsureCreated();
-            Log.Information("Banco de dados inicializado com sucesso");
+            dbContext.Database.Migrate();
+            Log.Information("Banco de dados migrado com sucesso");
         }
         catch (Exception ex)
         {

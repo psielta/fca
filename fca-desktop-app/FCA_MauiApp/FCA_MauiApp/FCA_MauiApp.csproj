@@ -89,6 +89,9 @@
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
 		</PackageReference>
+
+		<!-- Kafka Consumer -->
+		<PackageReference Include="Confluent.Kafka" Version="2.6.1" />
 	</ItemGroup>
 
 </Project>
