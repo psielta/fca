@@ -1,9 +1,11 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { Login, Register } from '../features/auth';
+import { UserList, UserForm, UserDetail } from '../features/users';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { AdminLayout } from '../components/layout';
 import { LayoutProvider } from '../contexts/LayoutContext';
 import { Dashboard } from '../pages/Dashboard';
+import { USER_PERMISSIONS } from '../features/users';
 
 const router = createBrowserRouter([
   {
@@ -19,14 +21,40 @@ const router = createBrowserRouter([
       { index: true, element: <Dashboard /> },
       {
         path: 'users',
-        element: (
-          <ProtectedRoute requiredRoles={['admin']}>
-            <div className="p-4">
-              <h1 className="text-2xl font-bold mb-4">Usuarios</h1>
-              <p>Pagina de gerenciamento de usuarios.</p>
-            </div>
-          </ProtectedRoute>
-        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.VIEW]}>
+                <UserList />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: 'new',
+            element: (
+              <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.CREATE]}>
+                <UserForm />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: ':id',
+            element: (
+              <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.VIEW]}>
+                <UserDetail />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: ':id/edit',
+            element: (
+              <ProtectedRoute requiredPermissions={[USER_PERMISSIONS.EDIT]}>
+                <UserForm />
+              </ProtectedRoute>
+            ),
+          },
+        ],
       },
       {
         path: 'customers',

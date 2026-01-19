@@ -17,7 +17,7 @@ export function ProtectedRoute({
   requireAll = false,
 }: ProtectedRouteProps) {
   const location = useLocation();
-  const { isAuthenticated, isLoading, hasAnyRole, hasAllRoles, hasAnyPermission, hasAllPermissions } = useAuth();
+  const { user, isAuthenticated, isLoading, hasAnyRole, hasAllRoles, hasAnyPermission, hasAllPermissions } = useAuth();
 
   if (isLoading) {
     return (
@@ -29,6 +29,12 @@ export function ProtectedRoute({
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // Administrator bypass - admins have access to everything
+  const isAdmin = user?.isAdministrator || hasAnyRole(['Administrator']);
+  if (isAdmin) {
+    return <>{children}</>;
   }
 
   if (requiredRoles && requiredRoles.length > 0) {
