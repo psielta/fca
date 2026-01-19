@@ -46,7 +46,12 @@ export function Register() {
 
   return (
     <div className="flex align-items-center justify-content-center min-h-screen surface-ground p-3">
-      <Card title="Criar Conta" className="w-full" style={{ maxWidth: '400px' }}>
+      <div className="flex flex-column align-items-center w-full" style={{ maxWidth: '400px' }}>
+        <div className="flex align-items-center gap-3 mb-4">
+          <img src="/logo.svg" alt="FCA Logo" style={{ height: '48px', width: 'auto' }} />
+          <span className="text-4xl font-bold text-primary">FCA</span>
+        </div>
+        <Card title="Criar Conta" className="w-full">
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-column gap-3">
           {error && <Message severity="error" text={error} className="w-full" />}
 
@@ -158,7 +163,8 @@ export function Register() {
             </Link>
           </div>
         </form>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
