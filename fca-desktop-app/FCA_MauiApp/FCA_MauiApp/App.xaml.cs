@@ -1,6 +1,7 @@
 using FCA_MauiApp.Data;
 using FCA_MauiApp.Logging;
 using FCA_MauiApp.Services.Auth;
+using FCA_MauiApp.Services.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
@@ -26,6 +27,10 @@ public partial class App : Application
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             dbContext.Database.Migrate();
             Log.Information("Banco de dados migrado com sucesso");
+
+            // Initialize ClientIdService to avoid database locks during transactions
+            var clientIdService = serviceProvider.GetRequiredService<IClientIdService>();
+            clientIdService.InitializeAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

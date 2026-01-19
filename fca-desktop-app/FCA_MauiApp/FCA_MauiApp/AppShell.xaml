@@ -16,13 +16,12 @@
         Route="login"
         Shell.NavBarIsVisible="False" />
 
-    <!-- Admin Section -->
-    <ShellItem Route="admin">
-        <ShellContent
-            Title="Dashboard"
-            ContentTemplate="{DataTemplate admin:DashboardPage}"
-            Route="dashboard"
-            Shell.NavBarIsVisible="False" />
-    </ShellItem>
+    <!-- Todo Section -->
+    <ShellContent
+        Title="Todo Lists"
+        ContentTemplate="{DataTemplate admin:TodoListsPage}"
+        Route="todos"
+        Shell.NavBarIsVisible="False" />
+    <!-- TodoListDetailPage is registered programmatically in AppShell.xaml.cs -->
 
 </Shell>

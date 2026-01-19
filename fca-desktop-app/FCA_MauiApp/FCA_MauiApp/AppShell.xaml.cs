@@ -12,9 +12,8 @@ namespace FCA_MauiApp
             // Register routes for navigation
             Routing.RegisterRoute("register", typeof(RegisterPage));
 
-            // Admin routes (for navigation from sidebar)
-            Routing.RegisterRoute("admin/profile", typeof(DashboardPage)); // Placeholder - reusing Dashboard
-            Routing.RegisterRoute("admin/settings", typeof(DashboardPage)); // Placeholder - reusing Dashboard
+            // Todo routes (for detail navigation)
+            Routing.RegisterRoute("tododetail", typeof(TodoListDetailPage));
         }
     }
 }

@@ -24,6 +24,12 @@
                         CommandParameter="dashboard"
                         Style="{StaticResource SidebarButtonStyle}" />
 
+                <!-- Todos -->
+                <Button Text="Todos"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="todos"
+                        Style="{StaticResource SidebarButtonStyle}" />
+
                 <!-- Settings Section Label -->
                 <Label Text="SETTINGS"
                        FontSize="11"

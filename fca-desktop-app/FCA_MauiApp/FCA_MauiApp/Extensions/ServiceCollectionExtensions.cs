@@ -30,11 +30,17 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(apiSettings);
 
         // Database with factory for multi-threaded access
+        // WAL mode is enabled via SqliteWalInterceptor to allow concurrent reads/writes
+        var connectionString = $"Data Source={DatabaseService.GetDatabasePath()}";
+        var walInterceptor = new SqliteWalInterceptor();
+
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlite($"Data Source={DatabaseService.GetDatabasePath()}"));
+            options.UseSqlite(connectionString)
+                   .AddInterceptors(walInterceptor));
 
         services.AddDbContextFactory<AppDbContext>(options =>
-            options.UseSqlite($"Data Source={DatabaseService.GetDatabasePath()}"), ServiceLifetime.Singleton);
+            options.UseSqlite(connectionString)
+                   .AddInterceptors(walInterceptor), ServiceLifetime.Singleton);
 
         // AutoMapper
         var mapperConfig = new MapperConfiguration(cfg =>
@@ -71,11 +77,15 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RegisterViewModel>();
         services.AddSingleton<AdminLayoutViewModel>();
         services.AddTransient<DashboardViewModel>();
+        services.AddTransient<TodoListsViewModel>();
+        services.AddTransient<TodoListDetailViewModel>();
 
         // Pages
         services.AddTransient<LoginPage>();
         services.AddTransient<RegisterPage>();
         services.AddTransient<DashboardPage>();
+        services.AddTransient<TodoListsPage>();
+        services.AddTransient<TodoListDetailPage>();
 
         return services;
     }

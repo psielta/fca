@@ -58,8 +58,8 @@ public partial class LoginViewModel : ObservableObject
 
             if (result.IsSuccess)
             {
-                // Navigate to admin dashboard
-                await Shell.Current.GoToAsync("//admin/dashboard");
+                // Navigate to todo lists
+                await Shell.Current.GoToAsync("//todos");
             }
             else
             {
