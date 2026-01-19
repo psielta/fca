@@ -6,22 +6,27 @@ namespace TodoApp.Domain.Enums;
 public enum TodoPriority
 {
     /// <summary>
+    /// Sem prioridade definida
+    /// </summary>
+    None = 0,
+
+    /// <summary>
     /// Prioridade baixa
     /// </summary>
-    Low = 0,
+    Low = 1,
 
     /// <summary>
     /// Prioridade média
     /// </summary>
-    Medium = 1,
+    Medium = 2,
 
     /// <summary>
     /// Prioridade alta
     /// </summary>
-    High = 2,
+    High = 3,
 
     /// <summary>
     /// Prioridade crítica
     /// </summary>
-    Critical = 3
+    Critical = 4
 }

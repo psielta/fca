@@ -74,7 +74,7 @@ public class TodoItemsControllerTests : IntegrationTestBase
         await TestDataHelper.CreateTodoItemAsync(client, listId, "Critical Task", priority: TodoPriority.Critical);
 
         // Act
-        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}&priority=2"); // High = 2
+        var response = await client.GetAsync($"/api/v1/todoitems?todoListId={listId}&priority=3"); // High = 3
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
