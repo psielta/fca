@@ -24,6 +24,7 @@ public record TodoItemCreatedIntegrationEvent : IntegrationEventBase
     public DateTime? DueDate { get; init; }
 
     [JsonPropertyName("priority")]
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public TodoPriority Priority { get; init; }
 
     [JsonPropertyName("createdAt")]
@@ -51,6 +52,7 @@ public record TodoItemUpdatedIntegrationEvent : IntegrationEventBase
     public DateTime? DueDate { get; init; }
 
     [JsonPropertyName("priority")]
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public TodoPriority Priority { get; init; }
 
     [JsonPropertyName("updatedAt")]
@@ -88,4 +90,22 @@ public record TodoItemDeletedIntegrationEvent : IntegrationEventBase
 
     [JsonPropertyName("deletedAt")]
     public DateTime DeletedAt { get; init; }
+}
+
+/// <summary>
+/// Event raised when a todo item is marked as incomplete (uncompleted).
+/// </summary>
+public record TodoItemUncompletedIntegrationEvent : IntegrationEventBase
+{
+    [JsonPropertyName("todoItemId")]
+    public Guid TodoItemId { get; init; }
+
+    [JsonPropertyName("todoListId")]
+    public Guid TodoListId { get; init; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; init; } = string.Empty;
+
+    [JsonPropertyName("uncompletedAt")]
+    public DateTime UncompletedAt { get; init; }
 }

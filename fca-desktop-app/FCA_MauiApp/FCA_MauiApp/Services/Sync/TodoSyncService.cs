@@ -57,6 +57,7 @@ public class TodoSyncService : ITodoSyncService
                 nameof(TodoItemCreatedIntegrationEvent) => await HandleTodoItemCreatedAsync(eventJson, db),
                 nameof(TodoItemUpdatedIntegrationEvent) => await HandleTodoItemUpdatedAsync(eventJson, db),
                 nameof(TodoItemCompletedIntegrationEvent) => await HandleTodoItemCompletedAsync(eventJson, db),
+                nameof(TodoItemUncompletedIntegrationEvent) => await HandleTodoItemUncompletedAsync(eventJson, db),
                 nameof(TodoItemDeletedIntegrationEvent) => await HandleTodoItemDeletedAsync(eventJson, db),
                 _ => HandleUnknownEvent(baseEvent.EventType)
             };
@@ -219,6 +220,25 @@ public class TodoSyncService : ITodoSyncService
         todoItem.CompletedAt = evt.CompletedAt;
 
         _logger.LogDebug("Completed TodoItem {Id}: {Title}", todoItem.Id, todoItem.Title);
+        return true;
+    }
+
+    private async Task<bool> HandleTodoItemUncompletedAsync(string eventJson, AppDbContext db)
+    {
+        var evt = JsonSerializer.Deserialize<TodoItemUncompletedIntegrationEvent>(eventJson, JsonOptions);
+        if (evt == null) return false;
+
+        var todoItem = await db.TodoItems.FindAsync(evt.TodoItemId);
+        if (todoItem == null)
+        {
+            _logger.LogWarning("TodoItem {Id} not found for uncomplete", evt.TodoItemId);
+            return true; // Still mark as processed
+        }
+
+        todoItem.IsCompleted = false;
+        todoItem.CompletedAt = null;
+
+        _logger.LogDebug("Uncompleted TodoItem {Id}: {Title}", todoItem.Id, todoItem.Title);
         return true;
     }
 

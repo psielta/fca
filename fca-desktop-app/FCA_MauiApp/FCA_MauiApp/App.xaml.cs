@@ -1,5 +1,6 @@
 using FCA_MauiApp.Data;
 using FCA_MauiApp.Logging;
+using FCA_MauiApp.Services;
 using FCA_MauiApp.Services.Auth;
 using FCA_MauiApp.Services.Client;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ public partial class App : Application
             using var scope = serviceProvider.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             dbContext.Database.Migrate();
+            Log.Information("Database path: {Path}", DatabaseService.GetDatabasePath());
             Log.Information("Banco de dados migrado com sucesso");
 
             // Initialize ClientIdService to avoid database locks during transactions
@@ -67,7 +69,7 @@ public partial class App : Application
             if (hasValidSession)
             {
                 Log.Information("Sessao restaurada, navegando para pagina principal");
-                await Shell.Current.GoToAsync("//main");
+                await Shell.Current.GoToAsync("//todos");
             }
             else
             {

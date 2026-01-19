@@ -129,6 +129,9 @@ public static class ServiceCollectionExtensions
         // Todo sync service (scoped because it uses DbContext)
         services.AddScoped<ITodoSyncService, TodoSyncService>();
 
+        // Initial sync service for REST API sync after login
+        services.AddScoped<ITodoInitialSyncService, TodoInitialSyncService>();
+
         // Kafka consumer service (singleton because it's a background service)
         services.AddSingleton<KafkaConsumerService>();
         services.AddSingleton<IKafkaConsumerService>(sp => sp.GetRequiredService<KafkaConsumerService>());

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
              xmlns:converters="clr-namespace:FCA_MauiApp.Converters"
+             xmlns:controls="clr-namespace:FCA_MauiApp.Controls"
              x:Class="FCA_MauiApp.Pages.Admin.TodoListDetailPage"
              x:DataType="viewmodels:TodoListDetailViewModel"
              Title="Todo List Detail"
@@ -20,7 +21,13 @@
         </ResourceDictionary>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*" Padding="20">
+    <Grid RowDefinitions="60,*">
+        <!-- Header -->
+        <controls:HeaderControl Grid.Row="0"
+                                BindingContext="{Binding AdminLayoutViewModel}" />
+
+        <!-- Content Area -->
+        <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" Padding="20">
         <!-- Page Header with Back Button -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,15">
             <Button Grid.Column="0"
@@ -41,15 +48,23 @@
                        TextColor="{StaticResource Gray500}"
                        IsVisible="{Binding ListDescription, Converter={StaticResource IsNotNullOrEmptyConverter}}" />
             </VerticalStackLayout>
-            <Button Grid.Column="2"
-                    Text="+ Add Item"
-                    Command="{Binding ShowCreateFormCommand}"
-                    BackgroundColor="{StaticResource Primary}"
-                    TextColor="{StaticResource White}"
-                    FontAttributes="Bold"
-                    Padding="20,10"
-                    CornerRadius="8"
-                    VerticalOptions="Center" />
+            <HorizontalStackLayout Grid.Column="2" Spacing="10">
+                <Button Text="Refresh"
+                        Command="{Binding LoadDataCommand}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                        Padding="15,10"
+                        CornerRadius="8"
+                        VerticalOptions="Center" />
+                <Button Text="+ Add Item"
+                        Command="{Binding ShowCreateFormCommand}"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="{StaticResource White}"
+                        FontAttributes="Bold"
+                        Padding="20,10"
+                        CornerRadius="8"
+                        VerticalOptions="Center" />
+            </HorizontalStackLayout>
         </Grid>
 
         <!-- Sort Buttons -->
@@ -381,6 +396,7 @@
                     </Grid>
                 </VerticalStackLayout>
             </Border>
+        </Grid>
         </Grid>
     </Grid>
 

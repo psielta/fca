@@ -366,8 +366,7 @@ public class TodoService : ITodoService
             todoItem.CompletedAt = null;
             todoItem.UpdatedAt = DateTime.UtcNow;
 
-            // Emit as update event since uncomplete is a state change
-            await _outboxService.AddEventAsync(db, todoItem.Id, ClientEventTypes.TodoItemUpdated,
+            await _outboxService.AddEventAsync(db, todoItem.Id, ClientEventTypes.TodoItemCompleted,
                 new TodoItemPayload
                 {
                     Title = todoItem.Title,

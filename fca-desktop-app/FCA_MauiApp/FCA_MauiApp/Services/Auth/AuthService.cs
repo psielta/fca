@@ -1,5 +1,7 @@
 using FCA_MauiApp.ApiClient;
 using FCA_MauiApp.Services.Session;
+using FCA_MauiApp.Services.Sync;
+using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
 namespace FCA_MauiApp.Services.Auth;
@@ -11,11 +13,13 @@ public class AuthService : IAuthService
 {
     private readonly IClient _apiClient;
     private readonly ISessionService _sessionService;
+    private readonly IServiceProvider _serviceProvider;
 
-    public AuthService(IClient apiClient, ISessionService sessionService)
+    public AuthService(IClient apiClient, ISessionService sessionService, IServiceProvider serviceProvider)
     {
         _apiClient = apiClient;
         _sessionService = sessionService;
+        _serviceProvider = serviceProvider;
     }
 
     public bool IsAuthenticated => _sessionService.IsSessionValid();
@@ -35,6 +39,10 @@ public class AuthService : IAuthService
             await _sessionService.SaveSessionAsync(response);
 
             Log.Information("User {Email} logged in successfully", email);
+
+            // Perform initial sync after successful login
+            await PerformInitialSyncAsync();
+
             return AuthResult<AuthResponse>.Success(response);
         }
         catch (ApiException<ProblemDetails> ex)
@@ -131,6 +139,10 @@ public class AuthService : IAuthService
             if (_sessionService.IsSessionValid())
             {
                 Log.Information("Session restored successfully");
+
+                // Perform initial sync to ensure local database is populated
+                await PerformInitialSyncAsync();
+
                 return true;
             }
 
@@ -141,6 +153,33 @@ public class AuthService : IAuthService
         {
             Log.Error(ex, "Failed to restore session");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Performs initial synchronization of todos from REST API to local database.
+    /// This ensures data is available even if Kafka offsets were committed before database deletion.
+    /// </summary>
+    private async Task PerformInitialSyncAsync()
+    {
+        try
+        {
+            // Create a scope since ITodoInitialSyncService is scoped
+            using var scope = _serviceProvider.CreateScope();
+            var syncService = scope.ServiceProvider.GetRequiredService<ITodoInitialSyncService>();
+
+            var result = await syncService.SyncAllAsync();
+
+            if (!result.Success)
+            {
+                Log.Warning("Initial sync failed: {Error}", result.ErrorMessage);
+                // Don't fail login/restore - Kafka will eventually bring data
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Initial sync failed, continuing with login");
+            // Don't fail login/restore - this is best-effort
         }
     }
 }
