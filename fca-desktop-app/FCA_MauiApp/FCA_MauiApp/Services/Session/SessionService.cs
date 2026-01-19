@@ -217,4 +217,29 @@ public class SessionService : ISessionService
                 r.RoleName.Equals(role, StringComparison.OrdinalIgnoreCase));
         }
     }
+
+    public async Task UpdateUserIdAsync(string userId)
+    {
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var activeSession = await dbContext.UserSessions
+            .FirstOrDefaultAsync(s => s.IsActive);
+
+        if (activeSession != null)
+        {
+            activeSession.UserId = userId;
+            await dbContext.SaveChangesAsync();
+
+            // Update cache
+            lock (_lock)
+            {
+                if (_cachedSession != null)
+                {
+                    _cachedSession.UserId = userId;
+                }
+            }
+
+            Log.Information("Updated UserId for session: {UserId}", userId);
+        }
+    }
 }

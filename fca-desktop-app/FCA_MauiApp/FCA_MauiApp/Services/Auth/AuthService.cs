@@ -38,6 +38,9 @@ public class AuthService : IAuthService
 
             await _sessionService.SaveSessionAsync(response);
 
+            // Fetch user info to get UserId
+            await FetchAndUpdateUserIdAsync();
+
             Log.Information("User {Email} logged in successfully", email);
 
             // Perform initial sync after successful login
@@ -88,6 +91,9 @@ public class AuthService : IAuthService
             var response = await _apiClient.RegisterAsync(command);
 
             await _sessionService.SaveSessionAsync(response);
+
+            // Fetch user info to get UserId
+            await FetchAndUpdateUserIdAsync();
 
             Log.Information("User {Email} registered successfully", email);
             return AuthResult<AuthResponse>.Success(response);
@@ -140,6 +146,12 @@ public class AuthService : IAuthService
             {
                 Log.Information("Session restored successfully");
 
+                // Fetch UserId if missing
+                if (string.IsNullOrEmpty(_sessionService.CurrentSession?.UserId))
+                {
+                    await FetchAndUpdateUserIdAsync();
+                }
+
                 // Perform initial sync to ensure local database is populated
                 await PerformInitialSyncAsync();
 
@@ -153,6 +165,31 @@ public class AuthService : IAuthService
         {
             Log.Error(ex, "Failed to restore session");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Fetches user info from /me endpoint and updates the session with UserId.
+    /// </summary>
+    private async Task FetchAndUpdateUserIdAsync()
+    {
+        try
+        {
+            var userInfo = await _apiClient.MeAsync();
+
+            if (!string.IsNullOrEmpty(userInfo.UserId))
+            {
+                await _sessionService.UpdateUserIdAsync(userInfo.UserId);
+            }
+            else
+            {
+                Log.Warning("UserId not returned from /me endpoint");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to fetch user info from /me endpoint");
+            // Don't fail login - UserId is important but not blocking
         }
     }
 

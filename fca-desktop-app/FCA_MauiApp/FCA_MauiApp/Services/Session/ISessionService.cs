@@ -54,4 +54,10 @@ public interface ISessionService
     /// Gets the cached current session (without database access).
     /// </summary>
     UserSession? CurrentSession { get; }
+
+    /// <summary>
+    /// Updates the UserId for the current active session.
+    /// Called after fetching user info from /me endpoint.
+    /// </summary>
+    Task UpdateUserIdAsync(string userId);
 }
