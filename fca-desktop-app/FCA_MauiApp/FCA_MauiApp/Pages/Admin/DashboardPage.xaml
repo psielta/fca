@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
+             xmlns:controls="clr-namespace:FCA_MauiApp.Controls"
+             x:Class="FCA_MauiApp.Pages.Admin.DashboardPage"
+             x:DataType="viewmodels:DashboardViewModel"
+             Title="Dashboard"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource OffBlack}}">
+
+    <Grid RowDefinitions="60,*" ColumnDefinitions="250,*">
+
+        <!-- Header (spans all columns) -->
+        <controls:HeaderControl Grid.Row="0" Grid.ColumnSpan="2"
+                                BindingContext="{Binding AdminLayoutViewModel}" />
+
+        <!-- Sidebar -->
+        <controls:SidebarControl Grid.Row="1" Grid.Column="0"
+                                 BindingContext="{Binding AdminLayoutViewModel}" />
+
+        <!-- Content Area -->
+        <ScrollView Grid.Row="1" Grid.Column="1" Padding="20">
+            <VerticalStackLayout Spacing="20">
+
+                <!-- Welcome Section -->
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="{Binding WelcomeMessage}"
+                           FontSize="28"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                    <Label Text="Here's what's happening with your account today."
+                           FontSize="16"
+                           TextColor="{StaticResource Gray500}" />
+                </VerticalStackLayout>
+
+                <!-- Stats Cards -->
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="15">
+
+                    <!-- Card 1 -->
+                    <Border Grid.Column="0"
+                            StrokeShape="RoundRectangle 12"
+                            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                            Padding="20">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Total Users"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Label Text="--"
+                                   FontSize="32"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource Primary}" />
+                            <Label Text="Coming soon"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray400}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Card 2 -->
+                    <Border Grid.Column="1"
+                            StrokeShape="RoundRectangle 12"
+                            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                            Padding="20">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Active Sessions"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Label Text="1"
+                                   FontSize="32"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource Tertiary}" />
+                            <Label Text="Your current session"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray400}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Card 3 -->
+                    <Border Grid.Column="2"
+                            StrokeShape="RoundRectangle 12"
+                            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                            Padding="20">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Organization"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Label Text="{Binding OrganizationName}"
+                                   FontSize="20"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                                   LineBreakMode="TailTruncation" />
+                            <Label Text="Your tenant"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray400}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                </Grid>
+
+                <!-- Quick Actions Section -->
+                <VerticalStackLayout Spacing="12" Margin="0,20,0,0">
+                    <Label Text="Quick Actions"
+                           FontSize="20"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="15">
+
+                        <!-- Action 1 -->
+                        <Border Grid.Column="0"
+                                StrokeShape="RoundRectangle 12"
+                                Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                                Padding="20">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding NavigateToProfileCommand}" />
+                            </Border.GestureRecognizers>
+                            <HorizontalStackLayout Spacing="15">
+                                <Border StrokeShape="RoundRectangle 8"
+                                        Stroke="Transparent"
+                                        BackgroundColor="{StaticResource Secondary}"
+                                        HeightRequest="50"
+                                        WidthRequest="50">
+                                    <Label Text="👤"
+                                           FontSize="24"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="Center" />
+                                </Border>
+                                <VerticalStackLayout VerticalOptions="Center">
+                                    <Label Text="Update Profile"
+                                           FontSize="16"
+                                           FontAttributes="Bold"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                                    <Label Text="Manage your personal info"
+                                           FontSize="13"
+                                           TextColor="{StaticResource Gray500}" />
+                                </VerticalStackLayout>
+                            </HorizontalStackLayout>
+                        </Border>
+
+                        <!-- Action 2 -->
+                        <Border Grid.Column="1"
+                                StrokeShape="RoundRectangle 12"
+                                Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                                Padding="20">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding NavigateToSettingsCommand}" />
+                            </Border.GestureRecognizers>
+                            <HorizontalStackLayout Spacing="15">
+                                <Border StrokeShape="RoundRectangle 8"
+                                        Stroke="Transparent"
+                                        BackgroundColor="{StaticResource Secondary}"
+                                        HeightRequest="50"
+                                        WidthRequest="50">
+                                    <Label Text="⚙️"
+                                           FontSize="24"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="Center" />
+                                </Border>
+                                <VerticalStackLayout VerticalOptions="Center">
+                                    <Label Text="App Settings"
+                                           FontSize="16"
+                                           FontAttributes="Bold"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                                    <Label Text="Configure your preferences"
+                                           FontSize="13"
+                                           TextColor="{StaticResource Gray500}" />
+                                </VerticalStackLayout>
+                            </HorizontalStackLayout>
+                        </Border>
+
+                    </Grid>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+    </Grid>
+
+</ContentPage>

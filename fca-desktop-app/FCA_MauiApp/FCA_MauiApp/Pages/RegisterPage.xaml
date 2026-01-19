@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
+             x:Class="FCA_MauiApp.Pages.RegisterPage"
+             x:DataType="viewmodels:RegisterViewModel"
+             Title="Create Account"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource OffBlack}}">
+
+    <ScrollView>
+        <Grid HorizontalOptions="Center"
+              VerticalOptions="Center"
+              WidthRequest="400"
+              MaximumWidthRequest="450"
+              Padding="20">
+
+            <Border StrokeShape="RoundRectangle 12"
+                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                    Padding="30">
+
+                <VerticalStackLayout Spacing="16">
+
+                    <!-- Header -->
+                    <VerticalStackLayout Spacing="8" Margin="0,0,0,10">
+                        <Label Text="Create Account"
+                               FontSize="28"
+                               FontAttributes="Bold"
+                               HorizontalOptions="Center"
+                               TextColor="{StaticResource Primary}" />
+                        <Label Text="Sign up to get started"
+                               FontSize="16"
+                               HorizontalOptions="Center"
+                               TextColor="{StaticResource Gray500}" />
+                    </VerticalStackLayout>
+
+                    <!-- Error Message -->
+                    <Frame IsVisible="{Binding HasError}"
+                           BackgroundColor="#FEE2E2"
+                           BorderColor="#EF4444"
+                           Padding="15"
+                           CornerRadius="8"
+                           HasShadow="False">
+                        <Label Text="{Binding ErrorMessage}"
+                               TextColor="#B91C1C"
+                               FontSize="14" />
+                    </Frame>
+
+                    <!-- Full Name Field -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Full Name"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray200}}" />
+                        <Border Stroke="{StaticResource Gray300Brush}" StrokeShape="RoundRectangle 8" Padding="10,5"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Entry Text="{Binding FullName}"
+                                   Placeholder="Enter your full name"
+                                   FontSize="16"
+                                   IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Email Field -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Email"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray200}}" />
+                        <Border Stroke="{StaticResource Gray300Brush}" StrokeShape="RoundRectangle 8" Padding="10,5"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Entry Text="{Binding Email}"
+                                   Placeholder="Enter your email"
+                                   Keyboard="Email"
+                                   FontSize="16"
+                                   IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Password Field -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Password"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray200}}" />
+                        <Border Stroke="{StaticResource Gray300Brush}" StrokeShape="RoundRectangle 8" Padding="10,5"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Entry Text="{Binding Password}"
+                                   Placeholder="Create a password"
+                                   IsPassword="True"
+                                   FontSize="16"
+                                   IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}" />
+                        </Border>
+                        <Label Text="Min. 8 characters with uppercase, lowercase and number"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                    </VerticalStackLayout>
+
+                    <!-- Confirm Password Field -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Confirm Password"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray200}}" />
+                        <Border Stroke="{StaticResource Gray300Brush}" StrokeShape="RoundRectangle 8" Padding="10,5"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Entry Text="{Binding ConfirmPassword}"
+                                   Placeholder="Confirm your password"
+                                   IsPassword="True"
+                                   FontSize="16"
+                                   IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Organization Name Field (Optional) -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Organization Name (Optional)"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray200}}" />
+                        <Border Stroke="{StaticResource Gray300Brush}" StrokeShape="RoundRectangle 8" Padding="10,5"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Entry Text="{Binding TenantName}"
+                                   Placeholder="Enter organization name"
+                                   FontSize="16"
+                                   IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Register Button -->
+                    <Button Text="{Binding IsLoading, Converter={StaticResource LoadingTextConverter}, ConverterParameter='Create Account|Creating account...'}"
+                            Command="{Binding RegisterCommand}"
+                            IsEnabled="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
+                            BackgroundColor="{StaticResource Primary}"
+                            TextColor="White"
+                            FontAttributes="Bold"
+                            FontSize="16"
+                            HeightRequest="50"
+                            CornerRadius="8"
+                            Margin="0,10,0,0" />
+
+                    <!-- Login Link -->
+                    <HorizontalStackLayout HorizontalOptions="Center" Spacing="5" Margin="0,10,0,0">
+                        <Label Text="Already have an account?"
+                               FontSize="14"
+                               TextColor="{StaticResource Gray500}"
+                               VerticalOptions="Center" />
+                        <Label Text="Sign In"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource Primary}"
+                               VerticalOptions="Center">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding GoToLoginCommand}" />
+                            </Label.GestureRecognizers>
+                        </Label>
+                    </HorizontalStackLayout>
+
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+    </ScrollView>
+
+</ContentPage>

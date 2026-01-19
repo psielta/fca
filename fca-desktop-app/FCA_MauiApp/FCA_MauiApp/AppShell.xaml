@@ -4,11 +4,25 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:FCA_MauiApp"
-    Title="FCA_MauiApp">
+    xmlns:pages="clr-namespace:FCA_MauiApp.Pages"
+    xmlns:admin="clr-namespace:FCA_MauiApp.Pages.Admin"
+    Title="FCA Desktop App"
+    Shell.FlyoutBehavior="Disabled">
 
+    <!-- Authentication pages -->
     <ShellContent
-        Title="Home"
-        ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
+        Title="Login"
+        ContentTemplate="{DataTemplate pages:LoginPage}"
+        Route="login"
+        Shell.NavBarIsVisible="False" />
+
+    <!-- Admin Section -->
+    <ShellItem Route="admin">
+        <ShellContent
+            Title="Dashboard"
+            ContentTemplate="{DataTemplate admin:DashboardPage}"
+            Route="dashboard"
+            Shell.NavBarIsVisible="False" />
+    </ShellItem>
 
 </Shell>

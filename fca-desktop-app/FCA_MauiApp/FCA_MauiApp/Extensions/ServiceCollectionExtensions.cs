@@ -3,6 +3,11 @@ using FCA_MauiApp.Configuration;
 using FCA_MauiApp.Data;
 using FCA_MauiApp.Mapping;
 using FCA_MauiApp.Services;
+using FCA_MauiApp.Services.Auth;
+using FCA_MauiApp.Services.Session;
+using FCA_MauiApp.ViewModels;
+using FCA_MauiApp.Pages;
+using FCA_MauiApp.Pages.Admin;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -18,9 +23,12 @@ public static class ServiceCollectionExtensions
         // Configuracao da API
         services.AddSingleton(apiSettings);
 
-        // Database
+        // Database with factory for multi-threaded access
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlite($"Data Source={DatabaseService.GetDatabasePath()}"));
+
+        services.AddDbContextFactory<AppDbContext>(options =>
+            options.UseSqlite($"Data Source={DatabaseService.GetDatabasePath()}"), ServiceLifetime.Singleton);
 
         // AutoMapper
         var mapperConfig = new MapperConfiguration(cfg =>
@@ -49,18 +57,48 @@ public static class ServiceCollectionExtensions
         // Registrar servicos da aplicacao
         services.AddSingleton<DatabaseService>();
 
+        // Session service (singleton to maintain session state)
+        services.AddSingleton<ISessionService, SessionService>();
+
+        // ViewModels
+        services.AddTransient<LoginViewModel>();
+        services.AddTransient<RegisterViewModel>();
+        services.AddSingleton<AdminLayoutViewModel>();
+        services.AddTransient<DashboardViewModel>();
+
+        // Pages
+        services.AddTransient<LoginPage>();
+        services.AddTransient<RegisterPage>();
+        services.AddTransient<DashboardPage>();
+
         return services;
     }
 
     public static IServiceCollection AddApiClients(this IServiceCollection services)
     {
-        // Registrar cliente da API gerado pelo NSwag
-        services.AddHttpClient<ApiClient.IClient, ApiClient.Client>((serviceProvider, client) =>
+        // Register the authenticated HTTP handler
+        services.AddTransient<AuthenticatedHttpClientHandler>();
+
+        // Register named HttpClient with authenticated handler
+        services.AddHttpClient("AuthenticatedApi", (serviceProvider, client) =>
         {
             var apiSettings = serviceProvider.GetRequiredService<ApiSettings>();
             client.BaseAddress = new Uri(apiSettings.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(apiSettings.TimeoutSeconds);
+        })
+        .AddHttpMessageHandler<AuthenticatedHttpClientHandler>();
+
+        // Register IClient with factory to provide baseUrl parameter
+        services.AddTransient<ApiClient.IClient>(serviceProvider =>
+        {
+            var apiSettings = serviceProvider.GetRequiredService<ApiSettings>();
+            var httpClientFactory = serviceProvider.GetRequiredService<IHttpClientFactory>();
+            var httpClient = httpClientFactory.CreateClient("AuthenticatedApi");
+            return new ApiClient.Client(apiSettings.BaseUrl, httpClient);
         });
+
+        // Auth service (depends on IClient, so must be registered after IClient)
+        services.AddSingleton<IAuthService, AuthService>();
 
         return services;
     }

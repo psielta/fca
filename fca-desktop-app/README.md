@@ -71,26 +71,139 @@ Aplicativo desktop multiplataforma desenvolvido com .NET MAUI.
 FCA_MauiApp/
 ├── ApiClient/
 │   └── Generated/
-│       └── ApiClient.g.cs       # Cliente da API (gerado)
+│       └── ApiClient.g.cs              # Cliente da API (gerado via NSwag)
+│
 ├── Configuration/
-│   └── ApiSettings.cs           # Configuracoes da API
+│   └── ApiSettings.cs                  # Configuracoes da API (URL, timeout)
+│
+├── Controls/                           # Componentes reutilizaveis
+│   ├── HeaderControl.xaml              # Header do admin (logo, titulo, user, logout)
+│   ├── HeaderControl.xaml.cs
+│   ├── SidebarControl.xaml             # Sidebar de navegacao
+│   └── SidebarControl.xaml.cs
+│
+├── Converters/                         # Value Converters para XAML
+│   ├── InvertedBoolConverter.cs        # Inverte valor booleano
+│   └── LoadingTextConverter.cs         # Texto dinamico baseado em loading
+│
 ├── Data/
-│   └── AppDbContext.cs          # DbContext do EF Core
+│   └── AppDbContext.cs                 # DbContext do EF Core
+│
 ├── Extensions/
-│   └── ServiceCollectionExtensions.cs  # Extensoes de DI
+│   └── ServiceCollectionExtensions.cs  # Registro de DI (services, pages, viewmodels)
+│
 ├── Logging/
-│   └── LoggingConfiguration.cs  # Configuracao do Serilog
+│   └── LoggingConfiguration.cs         # Configuracao do Serilog
+│
 ├── Mapping/
-│   └── MappingProfile.cs        # Perfis do AutoMapper
-├── Models/                      # Entidades e modelos
+│   └── MappingProfile.cs               # Perfis do AutoMapper
+│
+├── Models/
+│   └── Entities/                       # Entidades do banco de dados
+│       ├── TenantData.cs               # Dados do tenant/organizacao
+│       ├── UserPermission.cs           # Permissoes do usuario
+│       ├── UserRole.cs                 # Roles do usuario
+│       └── UserSession.cs              # Sessao do usuario (token, dados)
+│
+├── Pages/
+│   ├── Admin/                          # Paginas da area logada
+│   │   ├── DashboardPage.xaml          # Dashboard principal
+│   │   └── DashboardPage.xaml.cs
+│   ├── LoginPage.xaml                  # Tela de login (responsiva)
+│   ├── LoginPage.xaml.cs
+│   ├── RegisterPage.xaml               # Tela de cadastro (responsiva)
+│   └── RegisterPage.xaml.cs
+│
+├── Resources/
+│   └── Styles/
+│       ├── Colors.xaml                 # Paleta de cores
+│       └── Styles.xaml                 # Estilos globais (botoes, inputs, sidebar)
+│
 ├── Services/
-│   └── DatabaseService.cs       # Servico de banco de dados
-├── Validators/
-│   └── ExampleValidator.cs      # Validadores FluentValidation
-├── App.xaml.cs                  # Aplicacao principal
-├── MauiProgram.cs               # Configuracao e DI
-├── nswag.json                   # Configuracao do NSwag
-└── generate-api-client.ps1      # Script para gerar cliente
+│   ├── Auth/                           # Servicos de autenticacao
+│   │   ├── AuthenticatedHttpClientHandler.cs  # Handler HTTP com token
+│   │   ├── AuthService.cs              # Servico de login/registro
+│   │   └── IAuthService.cs
+│   ├── Session/                        # Gerenciamento de sessao
+│   │   ├── ISessionService.cs
+│   │   └── SessionService.cs           # Persistencia de sessao no SQLite
+│   └── DatabaseService.cs              # Servico de banco de dados
+│
+├── Validators/                         # Validadores FluentValidation
+│   ├── ExampleValidator.cs
+│   ├── LoginValidator.cs               # Validacao de login
+│   └── RegisterValidator.cs            # Validacao de registro
+│
+├── ViewModels/                         # ViewModels (MVVM)
+│   ├── AdminLayoutViewModel.cs         # VM do layout admin (user info, navegacao)
+│   ├── DashboardViewModel.cs           # VM do dashboard
+│   ├── LoginViewModel.cs               # VM do login
+│   └── RegisterViewModel.cs            # VM do registro
+│
+├── App.xaml                            # Recursos globais da aplicacao
+├── App.xaml.cs                         # Inicializacao da aplicacao
+├── AppShell.xaml                       # Shell de navegacao (rotas)
+├── AppShell.xaml.cs                    # Registro de rotas
+├── MauiProgram.cs                      # Configuracao e DI
+├── nswag.json                          # Configuracao do NSwag
+└── generate-api-client.ps1             # Script para gerar cliente API
+```
+
+## Arquitetura
+
+### Padrao MVVM
+
+O app segue o padrao **Model-View-ViewModel** usando CommunityToolkit.Mvvm:
+
+```
+View (XAML) <--Binding--> ViewModel <--Services--> Model/API
+```
+
+- **Views** (`Pages/`): Apenas UI, sem logica de negocio
+- **ViewModels** (`ViewModels/`): Logica de apresentacao, comandos, estado
+- **Models** (`Models/`): Entidades de dados
+- **Services** (`Services/`): Logica de negocio, acesso a API e banco
+
+### Fluxo de Navegacao
+
+```
+┌─────────────┐     Login OK     ┌──────────────────────────────┐
+│  LoginPage  │ ───────────────► │     Admin Layout             │
+│  (//login)  │                  │  ┌────────┬───────────────┐  │
+└─────────────┘                  │  │ Header │               │  │
+       ▲                         │  ├────────┼───────────────┤  │
+       │ Logout                  │  │Sidebar │  Dashboard    │  │
+       │                         │  │        │  (//admin/    │  │
+       └─────────────────────────│  │        │   dashboard)  │  │
+                                 │  └────────┴───────────────┘  │
+                                 └──────────────────────────────┘
+```
+
+### Layout Responsivo
+
+As paginas de autenticacao usam layout responsivo:
+- Container centralizado com largura maxima de 400-450px
+- Card com bordas arredondadas
+- Suporte a tema claro/escuro via `AppThemeBinding`
+
+### Admin Layout
+
+Area logada com layout fixo:
+- **Header** (60px): Logo, titulo, info do usuario, botao logout
+- **Sidebar** (250px): Menu de navegacao
+- **Content Area**: Conteudo dinamico das paginas
+
+### Gerenciamento de Sessao
+
+```
+Login API ──► AuthResponse ──► SessionService ──► SQLite (UserSession)
+                                     │
+                                     ▼
+                              Cache em memoria
+                                     │
+                                     ▼
+                         AuthenticatedHttpClientHandler
+                              (adiciona token)
 ```
 
 ## Configuracao
