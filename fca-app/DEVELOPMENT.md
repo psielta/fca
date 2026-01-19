@@ -86,10 +86,28 @@ docker-compose up -d api
 
 # Rebuild após mudanças
 docker-compose up -d --build api
-
-# Ver logs
-docker-compose logs -f api
 ```
+
+### Ver logs da API
+
+```bash
+# Últimas 50 linhas
+docker-compose logs api --tail 50
+
+# Acompanhar em tempo real (follow)
+docker-compose logs api -f
+
+# Acompanhar com limite de linhas iniciais
+docker-compose logs api -f --tail 100
+
+# Ver todos os logs desde o início
+docker-compose logs api
+
+# Ver logs de múltiplos serviços
+docker-compose logs -f api db
+```
+
+> **Dica:** O Seq (http://localhost:8081) oferece uma interface web para busca e filtragem de logs com mais recursos.
 
 ### URLs
 
