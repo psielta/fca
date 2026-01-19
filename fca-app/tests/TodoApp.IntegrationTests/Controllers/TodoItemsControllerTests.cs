@@ -428,6 +428,106 @@ public class TodoItemsControllerTests : IntegrationTestBase
 
     #endregion
 
+    #region PATCH /api/v1/todoitems/{id}/incomplete Tests
+
+    [Fact]
+    public async Task Incomplete_WithValidId_ShouldReturn204()
+    {
+        // Arrange
+        var client = await CreateAuthenticatedClientAsync();
+        var listId = await TestDataHelper.CreateTodoListAsync(client, "My List");
+        var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task to Incomplete");
+
+        // Complete the item first
+        await client.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
+
+        // Verify it's completed
+        var getResponse = await client.GetAsync($"/api/v1/todoitems/{itemId}");
+        var completedItem = await getResponse.Content.ReadFromJsonAsync<TodoItemDetailDto>();
+        completedItem!.IsCompleted.Should().BeTrue();
+
+        // Act
+        var response = await client.PatchAsync($"/api/v1/todoitems/{itemId}/incomplete", null);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Verify incompletion
+        var getResponse2 = await client.GetAsync($"/api/v1/todoitems/{itemId}");
+        var result = await getResponse2.Content.ReadFromJsonAsync<TodoItemDetailDto>();
+        result!.IsCompleted.Should().BeFalse();
+        result.CompletedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Incomplete_AlreadyIncomplete_ShouldStillReturn204()
+    {
+        // Arrange
+        var client = await CreateAuthenticatedClientAsync();
+        var listId = await TestDataHelper.CreateTodoListAsync(client, "My List");
+        var itemId = await TestDataHelper.CreateTodoItemAsync(client, listId, "Task");
+
+        // Item is already incomplete by default
+
+        // Act
+        var response = await client.PatchAsync($"/api/v1/todoitems/{itemId}/incomplete", null);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Incomplete_WithInvalidId_ShouldReturn404()
+    {
+        // Arrange
+        var client = await CreateAuthenticatedClientAsync();
+        var invalidId = Guid.NewGuid();
+
+        // Act
+        var response = await client.PatchAsync($"/api/v1/todoitems/{invalidId}/incomplete", null);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Incomplete_WithoutAuth_ShouldReturn401()
+    {
+        // Arrange
+        var authenticatedClient = await CreateAuthenticatedClientAsync();
+        var listId = await TestDataHelper.CreateTodoListAsync(authenticatedClient, "My List");
+        var itemId = await TestDataHelper.CreateTodoItemAsync(authenticatedClient, listId, "Task");
+
+        // Act
+        var response = await Client.PatchAsync($"/api/v1/todoitems/{itemId}/incomplete", null);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Incomplete_OtherUserItem_ShouldReturn404()
+    {
+        // Arrange
+        var client1 = await CreateAuthenticatedClientAsync();
+        var listId = await TestDataHelper.CreateTodoListAsync(client1, "User1 List");
+        var itemId = await TestDataHelper.CreateTodoItemAsync(client1, listId, "User1 Task");
+
+        // Complete the item first
+        await client1.PatchAsync($"/api/v1/todoitems/{itemId}/complete", null);
+
+        // Create another authenticated client (different user)
+        var client2 = await CreateAuthenticatedClientAsync();
+
+        // Act - Try to incomplete item as different user
+        var response = await client2.PatchAsync($"/api/v1/todoitems/{itemId}/incomplete", null);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    #endregion
+
     #region DELETE /api/v1/todoitems/{id} Tests
 
     [Fact]

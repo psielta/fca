@@ -146,6 +146,16 @@ public class IntegrationEventOutboxInterceptor(IMediator mediator) : SaveChanges
                 OriginClientId = origin?.ClientId,
                 OriginEventId = origin?.EventId
             },
+            TodoItemUncompletedEvent e => new TodoItemUncompletedIntegrationEvent
+            {
+                TenantId = e.Item.TenantId,
+                TodoItemId = e.Item.Id,
+                TodoListId = e.Item.TodoListId,
+                Title = e.Item.Title,
+                UncompletedAt = e.OccurredOn,
+                OriginClientId = origin?.ClientId,
+                OriginEventId = origin?.EventId
+            },
             TodoItemDeletedEvent e => new TodoItemDeletedIntegrationEvent
             {
                 TenantId = e.TenantId,

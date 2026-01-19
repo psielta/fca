@@ -7,6 +7,7 @@ using TodoApp.Application.Common.Authorization;
 using TodoApp.Application.Common.Models;
 using TodoApp.Application.Features.TodoItems.Commands.CompleteTodoItem;
 using TodoApp.Application.Features.TodoItems.Commands.CreateTodoItem;
+using TodoApp.Application.Features.TodoItems.Commands.IncompleteTodoItem;
 using TodoApp.Application.Features.TodoItems.Commands.DeleteTodoItem;
 using TodoApp.Application.Features.TodoItems.Commands.UpdateTodoItem;
 using TodoApp.Application.Features.TodoItems.Queries.GetTodoItemById;
@@ -148,6 +149,26 @@ public class TodoItemsController(ISender sender) : ControllerBase
     public async Task<IActionResult> Complete(Guid id, CancellationToken ct)
     {
         await sender.Send(new CompleteTodoItemCommand(id), ct);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Marca um item de tarefa como nao concluido
+    /// </summary>
+    /// <param name="id">ID do item de tarefa (GUID)</param>
+    /// <param name="ct">Token de cancelamento</param>
+    /// <returns>Sem conteúdo em caso de sucesso</returns>
+    /// <response code="204">Item de tarefa marcado como nao concluido</response>
+    /// <response code="401">Usuário não autenticado</response>
+    /// <response code="403">Usuário não possui permissão</response>
+    /// <response code="404">Item de tarefa não encontrado</response>
+    [HttpPatch("{id:guid}/incomplete")]
+    [Authorize(Policy = Permissions.TodoItems.Complete)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Incomplete(Guid id, CancellationToken ct)
+    {
+        await sender.Send(new IncompleteTodoItemCommand(id), ct);
         return NoContent();
     }
 

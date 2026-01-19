@@ -69,8 +69,12 @@ public class TodoItem : BaseEntity
 
     public void Uncomplete()
     {
+        if (!IsCompleted) return;
+
         IsCompleted = false;
         CompletedAt = null;
+
+        AddDomainEvent(new TodoItemUncompletedEvent(this));
     }
 
     public override void SoftDelete(string? deletedBy = null)
