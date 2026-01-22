@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
+             xmlns:controls="clr-namespace:FCA_MauiApp.Controls"
+             x:Class="FCA_MauiApp.Pages.Admin.TodoListsPage"
+             x:DataType="viewmodels:TodoListsViewModel"
+             Title="Todo Lists"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource OffBlack}}">
+
+    <Grid RowDefinitions="60,*">
+        <!-- Header -->
+        <controls:HeaderControl Grid.Row="0"
+                                BindingContext="{Binding AdminLayoutViewModel}" />
+
+        <!-- Content Area -->
+        <Grid Grid.Row="1" Padding="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Page Header -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+                <VerticalStackLayout Grid.Column="0" Spacing="4">
+                    <Label Text="Todo Lists"
+                           FontSize="28"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                    <Label Text="Manage your todo lists and tasks"
+                           FontSize="14"
+                           TextColor="{StaticResource Gray500}" />
+                </VerticalStackLayout>
+                <HorizontalStackLayout Grid.Column="1" Spacing="10">
+                    <Button Text="Refresh"
+                            Command="{Binding LoadTodoListsCommand}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                            TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                            Padding="15,10"
+                            CornerRadius="8"
+                            VerticalOptions="Center" />
+                    <Button Text="+ New List"
+                            Command="{Binding ShowCreateFormCommand}"
+                            BackgroundColor="{StaticResource Primary}"
+                            TextColor="{StaticResource White}"
+                            FontAttributes="Bold"
+                            Padding="20,10"
+                            CornerRadius="8"
+                            VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- Content -->
+            <Grid Grid.Row="1">
+                <!-- Todo Lists Grid -->
+                <CollectionView ItemsSource="{Binding TodoLists}"
+                                IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}">
+                    <CollectionView.ItemsLayout>
+                        <GridItemsLayout Orientation="Vertical"
+                                         Span="3"
+                                         HorizontalItemSpacing="15"
+                                         VerticalItemSpacing="15" />
+                    </CollectionView.ItemsLayout>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="viewmodels:TodoListDisplayModel">
+                            <Border StrokeShape="RoundRectangle 12"
+                                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                                    Padding="20"
+                                    HeightRequest="160">
+                                <Grid RowDefinitions="Auto,*,Auto">
+                                    <!-- Header with Title and Actions -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding Title}"
+                                               FontSize="18"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                                               LineBreakMode="TailTruncation" />
+                                        <HorizontalStackLayout Grid.Column="1" Spacing="8">
+                                            <Button Text="Open"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:TodoListsViewModel}}, Path=NavigateToListCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="{StaticResource Primary}"
+                                                    TextColor="{StaticResource White}"
+                                                    FontSize="12"
+                                                    Padding="10,5"
+                                                    CornerRadius="4" />
+                                            <Button Text="Edit"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:TodoListsViewModel}}, Path=ShowEditFormCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="Transparent"
+                                                    TextColor="{StaticResource Primary}"
+                                                    FontSize="12"
+                                                    Padding="5,2" />
+                                            <Button Text="Delete"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:TodoListsViewModel}}, Path=DeleteListCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="Transparent"
+                                                    TextColor="#DC2626"
+                                                    FontSize="12"
+                                                    Padding="5,2" />
+                                        </HorizontalStackLayout>
+                                    </Grid>
+
+                                    <!-- Description -->
+                                    <Label Grid.Row="1"
+                                           Text="{Binding Description}"
+                                           FontSize="14"
+                                           TextColor="{StaticResource Gray500}"
+                                           LineBreakMode="TailTruncation"
+                                           MaxLines="2"
+                                           Margin="0,8,0,0" />
+
+                                    <!-- Stats -->
+                                    <HorizontalStackLayout Grid.Row="2" Spacing="8" VerticalOptions="End">
+                                        <Border StrokeShape="RoundRectangle 4"
+                                                Stroke="Transparent"
+                                                BackgroundColor="{StaticResource Secondary}"
+                                                Padding="8,4">
+                                            <Label TextColor="{StaticResource Primary}" FontSize="12">
+                                                <Label.FormattedText>
+                                                    <FormattedString>
+                                                        <Span Text="{Binding CompletedItems}" />
+                                                        <Span Text="/" />
+                                                        <Span Text="{Binding TotalItems}" />
+                                                        <Span Text=" items" />
+                                                    </FormattedString>
+                                                </Label.FormattedText>
+                                            </Label>
+                                        </Border>
+                                        <Label Text="{Binding CreatedAt, StringFormat='{0:MMM dd, yyyy}'}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource Gray400}"
+                                               VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+
+                <!-- Loading Indicator -->
+                <VerticalStackLayout IsVisible="{Binding IsLoading}"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Center"
+                                     Spacing="10">
+                    <ActivityIndicator IsRunning="True" Color="{StaticResource Primary}" />
+                    <Label Text="Loading todo lists..."
+                           TextColor="{StaticResource Gray500}"
+                           HorizontalOptions="Center" />
+                </VerticalStackLayout>
+
+                <!-- Error Message -->
+                <Border IsVisible="{Binding HasError}"
+                        StrokeShape="RoundRectangle 8"
+                        Stroke="#DC2626"
+                        BackgroundColor="#FEE2E2"
+                        Padding="15"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Start"
+                        Margin="0,20,0,0">
+                    <Label Text="{Binding ErrorMessage}"
+                           TextColor="#DC2626" />
+                </Border>
+
+                <!-- Empty State -->
+                <VerticalStackLayout IsVisible="{Binding IsEmpty}"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Center"
+                                     Spacing="15">
+                    <Label Text="No todo lists yet"
+                           FontSize="20"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                           HorizontalOptions="Center" />
+                    <Label Text="Create your first todo list to get started"
+                           FontSize="14"
+                           TextColor="{StaticResource Gray500}"
+                           HorizontalOptions="Center" />
+                    <Button Text="Create Todo List"
+                            Command="{Binding ShowCreateFormCommand}"
+                            BackgroundColor="{StaticResource Primary}"
+                            TextColor="{StaticResource White}"
+                            FontAttributes="Bold"
+                            Padding="20,10"
+                            CornerRadius="8"
+                            HorizontalOptions="Center"
+                            Margin="0,10,0,0" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- Create Form Modal -->
+            <Grid Grid.Row="0" Grid.RowSpan="2"
+                  IsVisible="{Binding IsCreateFormVisible}"
+                  BackgroundColor="#80000000">
+                <Border StrokeShape="RoundRectangle 12"
+                        Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                        Padding="30"
+                        WidthRequest="400"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Center">
+                    <VerticalStackLayout Spacing="20">
+                        <Label Text="Create New List"
+                               FontSize="22"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Title *"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Entry Text="{Binding NewListTitle}"
+                                   Placeholder="Enter list title"
+                                   BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Description"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Editor Text="{Binding NewListDescription}"
+                                    Placeholder="Enter description (optional)"
+                                    HeightRequest="80"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                        </VerticalStackLayout>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Grid.Column="0"
+                                    Text="Cancel"
+                                    Command="{Binding HideCreateFormCommand}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                                    CornerRadius="8" />
+                            <Button Grid.Column="1"
+                                    Text="{Binding IsCreating, Converter={StaticResource LoadingTextConverter}, ConverterParameter='Create'}"
+                                    Command="{Binding CreateListCommand}"
+                                    IsEnabled="{Binding IsCreating, Converter={StaticResource InvertedBoolConverter}}"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    TextColor="{StaticResource White}"
+                                    CornerRadius="8" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
+
+            <!-- Edit Form Modal -->
+            <Grid Grid.Row="0" Grid.RowSpan="2"
+                  IsVisible="{Binding IsEditFormVisible}"
+                  BackgroundColor="#80000000">
+                <Border StrokeShape="RoundRectangle 12"
+                        Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}"
+                        Padding="30"
+                        WidthRequest="400"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Center">
+                    <VerticalStackLayout Spacing="20">
+                        <Label Text="Edit List"
+                               FontSize="22"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Title *"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Entry Text="{Binding EditListTitle}"
+                                   Placeholder="Enter list title"
+                                   BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Description"
+                                   FontSize="14"
+                                   TextColor="{StaticResource Gray500}" />
+                            <Editor Text="{Binding EditListDescription}"
+                                    Placeholder="Enter description (optional)"
+                                    HeightRequest="80"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
+                        </VerticalStackLayout>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Grid.Column="0"
+                                    Text="Cancel"
+                                    Command="{Binding HideEditFormCommand}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}"
+                                    CornerRadius="8" />
+                            <Button Grid.Column="1"
+                                    Text="{Binding IsEditing, Converter={StaticResource LoadingTextConverter}, ConverterParameter='Save'}"
+                                    Command="{Binding UpdateListCommand}"
+                                    IsEnabled="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    TextColor="{StaticResource White}"
+                                    CornerRadius="8" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+
+</ContentPage>

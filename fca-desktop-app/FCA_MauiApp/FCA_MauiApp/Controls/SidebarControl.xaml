@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
+             x:Class="FCA_MauiApp.Controls.SidebarControl"
+             x:DataType="viewmodels:AdminLayoutViewModel"
+             BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray950}}">
+
+    <Border Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+            StrokeThickness="0,0,1,0">
+        <ScrollView>
+            <VerticalStackLayout Spacing="4" Padding="10">
+
+                <!-- Navigation Section Label -->
+                <Label Text="NAVIGATION"
+                       FontSize="11"
+                       TextColor="{StaticResource Gray500}"
+                       Margin="10,15,10,8"
+                       FontAttributes="Bold" />
+
+                <!-- Dashboard -->
+                <Button Text="Dashboard"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="dashboard"
+                        Style="{StaticResource SidebarButtonStyle}" />
+
+                <!-- Todos -->
+                <Button Text="Todos"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="todos"
+                        Style="{StaticResource SidebarButtonStyle}" />
+
+                <!-- Settings Section Label -->
+                <Label Text="SETTINGS"
+                       FontSize="11"
+                       TextColor="{StaticResource Gray500}"
+                       Margin="10,20,10,8"
+                       FontAttributes="Bold" />
+
+                <!-- Profile -->
+                <Button Text="Profile"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="profile"
+                        Style="{StaticResource SidebarButtonStyle}" />
+
+                <!-- Settings -->
+                <Button Text="Settings"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="settings"
+                        Style="{StaticResource SidebarButtonStyle}" />
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </Border>
+
+</ContentView>

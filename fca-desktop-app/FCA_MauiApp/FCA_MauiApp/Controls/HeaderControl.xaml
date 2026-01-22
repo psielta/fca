@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:FCA_MauiApp.ViewModels"
+             x:Class="FCA_MauiApp.Controls.HeaderControl"
+             x:DataType="viewmodels:AdminLayoutViewModel"
+             BackgroundColor="{StaticResource Primary}">
+
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Padding="15,0" HeightRequest="60">
+
+        <!-- Logo/App Icon -->
+        <Border Grid.Column="0"
+                StrokeShape="RoundRectangle 8"
+                Stroke="Transparent"
+                BackgroundColor="{StaticResource White}"
+                HeightRequest="40"
+                WidthRequest="40"
+                VerticalOptions="Center">
+            <Label Text="FCA"
+                   FontSize="14"
+                   FontAttributes="Bold"
+                   TextColor="{StaticResource Primary}"
+                   HorizontalOptions="Center"
+                   VerticalOptions="Center" />
+        </Border>
+
+        <!-- App Title -->
+        <Label Grid.Column="1"
+               Text="FCA Desktop App"
+               TextColor="{StaticResource White}"
+               FontSize="20"
+               FontAttributes="Bold"
+               VerticalOptions="Center"
+               Margin="15,0,0,0" />
+
+        <!-- User Info -->
+        <HorizontalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center" Margin="0,0,15,0">
+            <Border StrokeShape="Ellipse"
+                    Stroke="Transparent"
+                    BackgroundColor="{StaticResource Secondary}"
+                    HeightRequest="36"
+                    WidthRequest="36">
+                <Label Text="{Binding UserInitials}"
+                       FontSize="14"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource Primary}"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center" />
+            </Border>
+            <Label Text="{Binding UserName}"
+                   TextColor="{StaticResource White}"
+                   FontSize="14"
+                   VerticalOptions="Center" />
+        </HorizontalStackLayout>
+
+        <!-- Logout Button -->
+        <Button Grid.Column="3"
+                Text="Logout"
+                Command="{Binding LogoutCommand}"
+                BackgroundColor="Transparent"
+                TextColor="{StaticResource White}"
+                FontSize="14"
+                BorderWidth="1"
+                BorderColor="{StaticResource White}"
+                CornerRadius="8"
+                Padding="15,8"
+                VerticalOptions="Center" />
+
+    </Grid>
+
+</ContentView>

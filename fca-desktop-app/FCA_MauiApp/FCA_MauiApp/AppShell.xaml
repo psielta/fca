@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell
+    x:Class="FCA_MauiApp.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:FCA_MauiApp"
+    xmlns:pages="clr-namespace:FCA_MauiApp.Pages"
+    xmlns:admin="clr-namespace:FCA_MauiApp.Pages.Admin"
+    Title="FCA Desktop App"
+    Shell.FlyoutBehavior="Disabled">
+
+    <!-- Authentication pages -->
+    <ShellContent
+        Title="Login"
+        ContentTemplate="{DataTemplate pages:LoginPage}"
+        Route="login"
+        Shell.NavBarIsVisible="False" />
+
+    <!-- Todo Section -->
+    <ShellContent
+        Title="Todo Lists"
+        ContentTemplate="{DataTemplate admin:TodoListsPage}"
+        Route="todos"
+        Shell.NavBarIsVisible="False" />
+    <!-- TodoListDetailPage is registered programmatically in AppShell.xaml.cs -->
+
+</Shell>

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="../DEPLOYMENT.md" />
+    <File Path="../README.md" />
+  </Folder>
+  <Project Path="FCA_MauiApp/FCA_MauiApp.csproj" />
+</Solution>
